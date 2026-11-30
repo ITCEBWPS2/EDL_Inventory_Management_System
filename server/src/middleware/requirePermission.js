@@ -1,4 +1,5 @@
 const permissionService = require('../services/permissionService');
+const { isEmployeeLike } = require('../utils/roleHelpers');
 
 /**
  * Permission Level Access Control Middleware
@@ -43,16 +44,28 @@ const requirePermission = (requiredPermissions = 'add_inventory') => {
         return next();
       }
 
-      // Employee role: resolve from permission service based on matrix and tier
-      if (req.user.role === 'employee') {
-        if (req.user.permission_level === 'no_permission' || !req.user.permission_level) {
+      // Employee & CE (Com) role: resolve from permission service based on matrix and tier
+      if (isEmployeeLike(req.user)) {
+        if (permKey === 'manage_permissions') {
           return res.status(403).json({
             success: false,
             message: 'You do not have permission to do this.'
           });
         }
 
-        const userPerms = await permissionService.getPermissionsForUser(req.user);
+        const effectivePermLevel = req.user.role === 'ce_com' ? 'read_write' : req.user.permission_level;
+
+        if (effectivePermLevel === 'no_permission' || !effectivePermLevel) {
+          return res.status(403).json({
+            success: false,
+            message: 'You do not have permission to do this.'
+          });
+        }
+
+        const userPerms = await permissionService.getPermissionsForUser({
+          ...req.user,
+          permission_level: effectivePermLevel
+        });
         if (userPerms[permKey]) {
           return next();
         }
@@ -75,9 +88,9 @@ const requirePermission = (requiredPermissions = 'add_inventory') => {
       return next();
     }
 
-    // For employees:
-    if (req.user.role === 'employee') {
-      const perm = req.user.permission_level;
+    // For employees and CE (Com):
+    if (isEmployeeLike(req.user)) {
+      const perm = req.user.role === 'ce_com' ? 'read_write' : req.user.permission_level;
 
       // No permission employees cannot access any inventory endpoints
       if (perm === 'no_permission' || !perm) {

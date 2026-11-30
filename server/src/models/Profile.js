@@ -29,7 +29,7 @@ const ProfileSchema = new mongoose.Schema(
     role: {
       type: String,
       required: true,
-      enum: ['super_admin', 'local_admin', 'unit_head', 'employee']
+      enum: ['super_admin', 'local_admin', 'unit_head', 'employee', 'ce_com']
     },
     permission_level: {
       type: String,

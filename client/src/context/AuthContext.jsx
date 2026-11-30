@@ -1,6 +1,11 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import { api } from '../services/api';
-import { canManageCategoryTypes, can as checkCan } from '../utils/permissions';
+import {
+  canManageCategoryTypes,
+  canManageVerificationTeams as checkCanManageVerificationTeams,
+  isEmployeeLike as checkIsEmployeeLike,
+  can as checkCan
+} from '../utils/permissions';
 
 const AuthContext = createContext(null);
 
@@ -120,6 +125,8 @@ export const AuthProvider = ({ children }) => {
   const isLocalAdmin = user?.role === 'local_admin';
   const isUnitHead = user?.role === 'unit_head';
   const isEmployee = user?.role === 'employee';
+  const isCeCom = user?.role === 'ce_com';
+  const isEmployeeLike = checkIsEmployeeLike(user);
 
   const can = useCallback((permissionKey) => {
     return checkCan(permissionKey, user);
@@ -131,6 +138,7 @@ export const AuthProvider = ({ children }) => {
   const canDeleteInventory = can('delete_inventory');
   const canViewReports = can('view_reports');
   const canManagePermissions = can('manage_permissions');
+  const canManageVerificationTeams = checkCanManageVerificationTeams(user);
 
   const canWrite = canAddInventory || canUpdateInventory;
   const canRead = canViewInventory;
@@ -159,6 +167,8 @@ export const AuthProvider = ({ children }) => {
         isLocalAdmin,
         isUnitHead,
         isEmployee,
+        isCeCom,
+        isEmployeeLike,
         can,
         canViewInventory,
         canAddInventory,
@@ -166,6 +176,7 @@ export const AuthProvider = ({ children }) => {
         canDeleteInventory,
         canViewReports,
         canManagePermissions,
+        canManageVerificationTeams,
         canWrite,
         canRead,
         canManageTypes,

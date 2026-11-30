@@ -3,6 +3,8 @@
  * Single Source of Truth for Disposal Workflow Permissions on Server
  */
 
+const { isEmployeeLike } = require('./roleHelpers');
+
 const DISPOSAL_OVERVIEW_PUBLIC_TO_ALL_USERS = true;
 const NOTIFY_REQUESTER_ON_PROGRESS = false;
 
@@ -26,7 +28,7 @@ function canCreateDisposalRequest(user, unitId = null) {
 
   const isEligibleRole =
     user.role === 'unit_head' ||
-    (user.role === 'employee' && user.permission_level === 'read_write');
+    (isEmployeeLike(user) && (user.role === 'ce_com' || user.permission_level === 'read_write'));
 
   if (!isEligibleRole) return false;
 
@@ -91,9 +93,9 @@ function canSubmitRequest(user, request) {
 function canHandleDisposalSteps(user, request) {
   if (!user || !user.role) return false;
 
-  // Unit Heads and standard Employees cannot handle steps 2-5
+  // Unit Heads and standard Employees / CE (Com) cannot handle steps 2-5
   if (user.role === 'unit_head') return false;
-  if (user.role === 'employee' && user.permission_level !== 'disposal_only') return false;
+  if (isEmployeeLike(user) && user.permission_level !== 'disposal_only') return false;
 
   const targetUnitId = typeof request === 'string' ? request : request?.unit_id;
 
@@ -144,10 +146,10 @@ function canViewDisposalDetails(user, request) {
   // If user can handle steps, they can view details
   if (canHandleDisposalSteps(user, request)) return true;
 
-  // Requesting unit's Unit Head or read_write employee
+  // Requesting unit's Unit Head or read_write employee / CE (Com)
   if (
     user.role === 'unit_head' ||
-    (user.role === 'employee' && user.permission_level === 'read_write')
+    (isEmployeeLike(user) && (user.role === 'ce_com' || user.permission_level === 'read_write'))
   ) {
     const userUnitIds = [
       user.unit_id,

@@ -6,6 +6,7 @@ import { api } from '../../services/api';
 import { CATEGORY_SUBTYPES, registerCustomItemTypes } from '../../constants/categorySubtypes';
 import { registerCustomItemTypeCode } from '../../utils/serialNumberGenerator';
 import { isDisposalRecipientRole } from '../../utils/disposalPermissions';
+import { formatRoleLabel } from '../../utils/permissions';
 import { LocationSwitcherModal } from './LocationSwitcherModal';
 import { ErrorBoundary } from '../common/ErrorBoundary';
 import { Breadcrumb } from './Breadcrumb';
@@ -48,7 +49,7 @@ function formatRelativeTime(dateStr) {
 }
 
 export const AppShell = ({ children, breadcrumbs = [] }) => {
-  const { user, selectedUnit, logout, isSuperAdmin, isLocalAdmin, canWrite, can } = useAuth();
+  const { user, selectedUnit, logout, isSuperAdmin, isLocalAdmin, canWrite, can, canManageVerificationTeams } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
 
@@ -557,9 +558,9 @@ export const AppShell = ({ children, breadcrumbs = [] }) => {
               id="sidebar-verification-toggle"
               onClick={handleVerificationClick}
               className={`w-full flex items-center justify-between px-3 py-2 rounded-md cursor-pointer transition-colors group ${
-                isCurrent('/verification') || isCurrent('/annual-verification') || isCurrent('/disposal-requests')
+                isCurrent('/verification') || isCurrent('/annual-verification') || isCurrent('/disposal-requests') || isCurrent('/verification/teams')
                   ? 'bg-white/12 text-[#f6c026] font-semibold border-l-2 border-[#f6c026] pl-2.5'
-                  : isSectionActive(['/verification', '/annual-verification', '/disposal-requests'])
+                  : isSectionActive(['/verification', '/annual-verification', '/disposal-requests', '/verification/teams'])
                   ? 'text-[#f6c026] font-semibold bg-white/5'
                   : 'text-white/85 hover:bg-white/8 hover:text-white'
               }`}
@@ -583,6 +584,18 @@ export const AppShell = ({ children, breadcrumbs = [] }) => {
 
             {expandedSections.verification && (
               <div className="pl-7 pr-2 py-1 space-y-1">
+                {canManageVerificationTeams && (
+                  <Link
+                    to="/verification/teams"
+                    className={`block py-1.5 px-2 rounded transition-colors ${
+                      location.pathname.startsWith('/verification/teams') || location.pathname.startsWith('/annual-verification/teams')
+                        ? 'bg-white/12 text-[#f6c026] font-medium'
+                        : 'text-white/70 hover:text-white'
+                    }`}
+                  >
+                    Verification Teams
+                  </Link>
+                )}
                 {can('add_inventory') && (
                   <Link
                     to="/verification/new"
@@ -947,8 +960,8 @@ export const AppShell = ({ children, breadcrumbs = [] }) => {
                   <div className="font-semibold text-[#2a1520] leading-tight truncate max-w-[130px]">
                     {user?.full_name || 'Staff User'}
                   </div>
-                  <div className="text-[10px] text-[#8a7a80] capitalize">
-                    {user?.role?.replace('_', ' ') || 'User'}
+                  <div className="text-[10px] text-[#8a7a80]">
+                    {formatRoleLabel(user?.role)}
                   </div>
                 </div>
                 <ChevronDown className="w-3.5 h-3.5 text-[#8a7a80]" />
@@ -964,7 +977,7 @@ export const AppShell = ({ children, breadcrumbs = [] }) => {
                     <div className="font-semibold">{user?.full_name}</div>
                     <div className="text-[11px] text-slate truncate">{user?.email || user?.username}</div>
                     <div className="text-[10px] font-mono text-[#f6c026] mt-1 uppercase">
-                      Role: {user?.role?.replace('_', ' ')}
+                      Role: {formatRoleLabel(user?.role)}
                       {user?.permission_level && ` (${user.permission_level.replace('_', ' ')})`}
                     </div>
                   </div>

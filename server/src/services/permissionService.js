@@ -1,4 +1,5 @@
 const { mongoose } = require('../config/mongo');
+const { isEmployeeLike } = require('../utils/roleHelpers');
 
 /**
  * Standard Permission Keys across EDL IMS:
@@ -158,12 +159,14 @@ async function getPermissionsForUser(user) {
     return { ...DEFAULT_UNIT_HEAD_PERMISSIONS };
   }
 
-  // Employee role:
-  if (user.role === 'employee') {
-    if (user.permission_level === 'no_permission' || user.permission_level === 'disposal_only') {
+  // Employee & CE (Com) role:
+  if (isEmployeeLike(user)) {
+    const effectivePermLevel = user.role === 'ce_com' ? 'read_write' : user.permission_level;
+
+    if (effectivePermLevel === 'no_permission' || effectivePermLevel === 'disposal_only') {
       return { ...DEFAULT_NOPERM_PERMISSIONS };
     }
-    if (user.permission_level === 'read_only') {
+    if (effectivePermLevel === 'read_only') {
       return { ...DEFAULT_READONLY_PERMISSIONS };
     }
 
