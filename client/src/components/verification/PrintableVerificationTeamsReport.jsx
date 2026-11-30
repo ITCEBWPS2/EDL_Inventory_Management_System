@@ -60,7 +60,7 @@ export const PrintableVerificationTeamsReport = ({
                 {/* Hierarchy Group Header Row */}
                 <tr className="bg-maroon-tint/40 text-maroon font-bold">
                   <td colSpan={5} className="border border-line py-1.5 px-3 text-xs tracking-wide">
-                    HIERARCHY GROUP: {groupName.toUpperCase()} ({locs.length} appointed)
+                    {groupName.toUpperCase()} ({locs.length} appointed)
                   </td>
                 </tr>
 
@@ -76,7 +76,6 @@ export const PrintableVerificationTeamsReport = ({
                       </td>
                       <td className="border border-line py-2 px-3">
                         <div className="font-semibold text-ink">{loc.unit_name || loc.name}</div>
-                        <div className="text-[10px] text-slate font-mono">{loc.pathString || loc.unit_code}</div>
                       </td>
                       <td className="border border-line py-2 px-3">
                         <div className="font-semibold text-ink">{m1.name}</div>

@@ -1,4 +1,5 @@
 const { mongoose } = require('../config/mongo');
+const { isEmployeeLike } = require('../utils/roleHelpers');
 
 /**
  * Standard Permission Keys across EDL IMS:
@@ -15,8 +16,7 @@ const PERMISSION_KEYS = [
   'update_inventory',
   'delete_inventory',
   'view_reports',
-  'manage_permissions',
-  'manage_verification_teams'
+  'manage_permissions'
 ];
 
 const DEFAULT_EMPLOYEE_PERMISSIONS = {
@@ -52,8 +52,7 @@ const DEFAULT_ADMIN_PERMISSIONS = {
   update_inventory: true,
   delete_inventory: true,
   view_reports: true,
-  manage_permissions: true,
-  manage_verification_teams: true
+  manage_permissions: true
 };
 
 const DEFAULT_UNIT_HEAD_PERMISSIONS = {
@@ -150,9 +149,6 @@ async function getPermissionsForUser(user) {
     return { ...DEFAULT_NOPERM_PERMISSIONS };
   }
 
-  // Check for CE (Com) user designation / role
-  const isCeCom = user.role === 'ce_com' || user.username === 'cecom' || (user.full_name && /CE\s*\(Com\)/i.test(user.full_name));
-
   // Super Admin and Local Admin have full permissions
   if (user.role === 'super_admin' || user.role === 'local_admin') {
     return { ...DEFAULT_ADMIN_PERMISSIONS };
@@ -160,47 +156,29 @@ async function getPermissionsForUser(user) {
 
   // Unit Head has full inventory CRUD and reports, but cannot manage user permissions
   if (user.role === 'unit_head') {
-    const base = { ...DEFAULT_UNIT_HEAD_PERMISSIONS };
-    if (isCeCom || user.permissions?.manage_verification_teams) {
-      base.manage_verification_teams = true;
-    }
-    return base;
+    return { ...DEFAULT_UNIT_HEAD_PERMISSIONS };
   }
 
-  // Employee role:
-  if (user.role === 'employee') {
-    if (user.permission_level === 'no_permission' || user.permission_level === 'disposal_only') {
-      const base = { ...DEFAULT_NOPERM_PERMISSIONS };
-      if (isCeCom || user.permissions?.manage_verification_teams) {
-        base.manage_verification_teams = true;
-      }
-      return base;
+  // Employee & CE (Com) role:
+  if (isEmployeeLike(user)) {
+    const effectivePermLevel = user.role === 'ce_com' ? 'read_write' : user.permission_level;
+
+    if (effectivePermLevel === 'no_permission' || effectivePermLevel === 'disposal_only') {
+      return { ...DEFAULT_NOPERM_PERMISSIONS };
     }
-    if (user.permission_level === 'read_only') {
-      const base = { ...DEFAULT_READONLY_PERMISSIONS };
-      if (isCeCom || user.permissions?.manage_verification_teams) {
-        base.manage_verification_teams = true;
-      }
-      return base;
+    if (effectivePermLevel === 'read_only') {
+      return { ...DEFAULT_READONLY_PERMISSIONS };
     }
 
     // Default or read_write: load configured matrix
     const matrix = await getPermissionsMatrix();
-    const resolved = {
+    return {
       ...DEFAULT_EMPLOYEE_PERMISSIONS,
       ...(matrix?.employee || {})
     };
-    if (isCeCom || user.permissions?.manage_verification_teams) {
-      resolved.manage_verification_teams = true;
-    }
-    return resolved;
   }
 
-  const fallback = { ...DEFAULT_NOPERM_PERMISSIONS };
-  if (isCeCom || user.permissions?.manage_verification_teams) {
-    fallback.manage_verification_teams = true;
-  }
-  return fallback;
+  return { ...DEFAULT_NOPERM_PERMISSIONS };
 }
 
 module.exports = {

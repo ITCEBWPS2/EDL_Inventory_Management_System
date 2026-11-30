@@ -4,11 +4,14 @@ import { useToast } from '../context/ToastContext';
 import { api } from '../services/api';
 import { AppShell } from '../components/layout/AppShell';
 import { Button } from '../components/common/Button';
+import { BackButton } from '../components/common/BackButton';
 import { LocationTreeSelect } from '../components/verification/LocationTreeSelect';
 import { PrintableVerificationTeamsReport } from '../components/verification/PrintableVerificationTeamsReport';
 import { downloadVerificationTeamsDocx } from '../utils/verificationTeamsDocxGenerator';
+import { AppointmentLetterModal } from '../components/verification/AppointmentLetterModal';
 import { exportToCSV } from '../utils/formatters';
 import { analyzeLocationTree } from '../utils/verificationTreeHelper';
+import { buildUnitTree } from '../utils/unitTree';
 import {
   Users,
   CheckCircle2,
@@ -30,7 +33,7 @@ import {
 } from 'lucide-react';
 
 export const VerificationTeamsPage = () => {
-  const { user, can } = useAuth();
+  const { user, canManageVerificationTeams } = useAuth();
   const toast = useToast();
 
   const currentCalendarYear = new Date().getFullYear();
@@ -45,6 +48,10 @@ export const VerificationTeamsPage = () => {
   const [isPrinting, setIsPrinting] = useState(false);
   const [isExportingDocx, setIsExportingDocx] = useState(false);
   const [error, setError] = useState(null);
+
+  // Appointment Letter modal state (per single location)
+  const [letterModalOpen, setLetterModalOpen] = useState(false);
+  const [letterModalLocation, setLetterModalLocation] = useState(null);
 
   // Form states for the 3-member editor
   const [selectedUnitId, setSelectedUnitId] = useState('');
@@ -79,17 +86,26 @@ export const VerificationTeamsPage = () => {
     setError(null);
     try {
       const [locsRes, teamsRes] = await Promise.all([
-        api.get('/verification-teams/locations'),
-        api.get('/verification-teams', { year })
+        api.get('/verification-teams/locations').catch(() => null),
+        api.get('/verification-teams', { year }).catch(() => null)
       ]);
 
-      if (locsRes.success) {
-        setLocationsTree(locsRes.data || []);
+      if (locsRes?.success && Array.isArray(locsRes.data) && locsRes.data.length > 0) {
+        setLocationsTree(locsRes.data);
       } else {
-        throw new Error(locsRes.message || 'Failed to load locations hierarchy.');
+        // Fallback to /api/units/tree or buildUnitTree from /api/units
+        const unitsRes = await api.get('/units/tree').catch(() => null);
+        if (unitsRes?.success && Array.isArray(unitsRes.data) && unitsRes.data.length > 0) {
+          setLocationsTree(unitsRes.data);
+        } else {
+          const flatUnitsRes = await api.get('/units').catch(() => null);
+          if (flatUnitsRes?.success && Array.isArray(flatUnitsRes.data)) {
+            setLocationsTree(buildUnitTree(flatUnitsRes.data));
+          }
+        }
       }
 
-      if (teamsRes.success) {
+      if (teamsRes?.success) {
         setTeams(teamsRes.data || []);
       }
     } catch (err) {
@@ -315,10 +331,9 @@ export const VerificationTeamsPage = () => {
         const t = teamsByUnitId[id];
         csvRows.push({
           'Year': year,
-          'Hierarchy Group': groupName,
+          'Group': groupName,
           'Location': loc.unit_name || loc.name,
           'Unit Code': loc.unit_code || '',
-          'Path': loc.pathString || '',
           'Status': t ? 'Assigned' : 'Pending',
           'Verifier 1 Name': t?.members?.[0]?.name || '',
           'Verifier 1 Designation': t?.members?.[0]?.designation || '',
@@ -334,6 +349,24 @@ export const VerificationTeamsPage = () => {
     toast.success('Verification teams list exported to CSV.');
   };
 
+  if (!canManageVerificationTeams) {
+    return (
+      <AppShell breadcrumbs={[{ label: 'Annual Verification', path: '/verification' }, { label: 'Verification Teams' }]}>
+        <div className="max-w-2xl mx-auto py-16 text-center">
+          <div className="w-16 h-16 rounded-full bg-rose-100 text-rose-600 mx-auto flex items-center justify-center mb-4">
+            <AlertCircle className="w-8 h-8" />
+          </div>
+          <h1 className="text-xl font-bold text-ink mb-2">Access Denied</h1>
+          <p className="text-slate text-sm mb-6">
+            You do not have permission to manage verification teams.
+            This area is restricted to Super Administrators and CE (Com).
+          </p>
+          <BackButton to="/verification" label="Return to Annual Verification" className="justify-center" />
+        </div>
+      </AppShell>
+    );
+  }
+
   return (
     <AppShell>
       {/* Printable Report Component for window.print() */}
@@ -341,25 +374,20 @@ export const VerificationTeamsPage = () => {
         <PrintableVerificationTeamsReport year={year} groupedData={groupedData} />
       </div>
 
-      <div className="no-print space-y-5 animate-fade-in pb-12">
-        {/* Page Header */}
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-card p-5 rounded-2xl border border-line shadow-xs">
-          <div>
-            <div className="flex items-center gap-2 mb-1">
-              <span className="w-8 h-8 rounded-lg bg-maroon-tint text-maroon flex items-center justify-center font-bold">
-                <Users className="w-4 h-4" />
-              </span>
-              <h1 className="text-xl font-bold text-ink">Verification Teams</h1>
-            </div>
-            <p className="text-xs text-slate">
-              Appoint exactly 3 Board of Survey verification members for each operational location in Western Province South II.
-            </p>
+      <div className="no-print space-y-4 animate-fade-in pb-12">
+        {/* Page Header (unboxed, consistent with other pages) */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5">
+            <span className="w-8 h-8 rounded-lg bg-maroon-tint text-maroon flex items-center justify-center font-bold border border-maroon/15">
+              <Users className="w-4 h-4" />
+            </span>
+            <h1 className="text-xl font-bold text-ink tracking-tight">Verification Teams</h1>
           </div>
 
           {/* Action Toolbar */}
           <div className="flex flex-wrap items-center gap-2">
             {/* Year Selector */}
-            <div className="flex items-center gap-1.5 bg-surface border border-line rounded-lg px-2.5 py-1 text-xs">
+            <div className="flex items-center gap-1.5 bg-card border border-line rounded-lg px-2.5 py-1.5 text-xs shadow-2xs">
               <span className="text-slate font-medium">Year:</span>
               <select
                 value={year}
@@ -372,74 +400,70 @@ export const VerificationTeamsPage = () => {
               </select>
             </div>
 
-            {/* Print Button */}
-            <Button
-              variant="secondary"
-              size="regular"
-              icon={Printer}
-              iconSize={15}
-              onClick={handlePrint}
-              title="Print official appointment schedule"
-              className="!h-8"
-            >
-              Print Report
-            </Button>
-
-            {/* Word Download Button */}
-            <Button
-              variant="secondary"
-              size="regular"
-              icon={FileDown}
-              iconSize={15}
-              onClick={handleDownloadWord}
-              loading={isExportingDocx}
-              title="Download editable Word appointment schedule"
-              className="!h-8"
-            >
-              Word (.docx)
-            </Button>
-
-            {/* CSV Export */}
-            <Button
-              variant="secondary"
-              size="regular"
-              icon={Download}
-              iconSize={15}
-              onClick={handleExportCSV}
-              title="Export all locations to CSV"
-              className="!h-8"
-            >
-              Export CSV
-            </Button>
+            {/* Print Report Button — Overview Tab Only */}
+            {activeTab === 'overview' && (
+              <Button
+                variant="secondary"
+                size="regular"
+                icon={Printer}
+                iconSize={15}
+                onClick={handlePrint}
+                title="Print official appointment schedule"
+                className="!h-8"
+              >
+                Print Report
+              </Button>
+            )}
           </div>
         </div>
 
-        {/* Progress Summary Card */}
-        <div className="bg-card p-4 rounded-xl border border-line shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-signal/10 text-signal flex items-center justify-center shrink-0">
-              <CheckCircle2 className="w-5 h-5" />
-            </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <span className="text-sm font-bold text-ink">
-                  {assignedCount} of {totalLocationsCount} Locations Appointed
-                </span>
-                <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-signal/15 text-signal">
-                  {progressPercent}% Complete
-                </span>
-              </div>
-              <p className="text-xs text-slate">
-                {totalLocationsCount - assignedCount > 0
-                  ? `${totalLocationsCount - assignedCount} locations still pending 3-member verification team assignment.`
-                  : 'All operational locations have completed verification teams appointed.'}
-              </p>
-            </div>
+        {/* Combined Tabs + Progress Summary Card */}
+        <div className="bg-card p-3 rounded-2xl border border-line shadow-xs flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          {/* Navigation Tabs */}
+          <div className="inline-flex flex-wrap sm:flex-nowrap items-center gap-1.5 bg-[#fbf6f1] p-1 rounded-xl border border-[#eee6e1] w-full sm:w-auto">
+            <button
+              type="button"
+              onClick={() => setActiveTab('appointment')}
+              className={`flex-1 sm:flex-initial flex items-center justify-center gap-2 px-4 py-1.5 text-xs rounded-lg transition-all cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#f6c026] focus-visible:ring-offset-1 ${
+                activeTab === 'appointment'
+                  ? 'bg-gradient-to-r from-[#5a1230] to-[#7a1a3c] text-white font-bold shadow-xs border-b-2 border-[#f6c026]'
+                  : 'bg-transparent text-[#5a1230] font-semibold hover:bg-white/80 hover:text-[#280818]'
+              }`}
+            >
+              <Users className={`w-3.5 h-3.5 shrink-0 ${activeTab === 'appointment' ? 'text-[#f6c026]' : 'text-[#5a1230]/70'}`} />
+              <span>Team Appointment</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setActiveTab('overview')}
+              className={`flex-1 sm:flex-initial flex items-center justify-center gap-2 px-4 py-1.5 text-xs rounded-lg transition-all cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#f6c026] focus-visible:ring-offset-1 ${
+                activeTab === 'overview'
+                  ? 'bg-gradient-to-r from-[#5a1230] to-[#7a1a3c] text-white font-bold shadow-xs border-b-2 border-[#f6c026]'
+                  : 'bg-transparent text-[#5a1230] font-semibold hover:bg-white/80 hover:text-[#280818]'
+              }`}
+            >
+              <Layers className={`w-3.5 h-3.5 shrink-0 ${activeTab === 'overview' ? 'text-[#f6c026]' : 'text-[#5a1230]/70'}`} />
+              <span>Overview Table</span>
+              <span className="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-[#f6c026] text-[#280818] leading-none">
+                {totalLocationsCount}
+              </span>
+            </button>
           </div>
 
-          {/* Mini Progress Bar */}
-          <div className="w-full sm:w-64">
-            <div className="w-full bg-surface rounded-full h-2.5 overflow-hidden border border-line">
+          {/* Compact Progress Summary */}
+          <div className="flex items-center gap-3 px-1">
+            <div className="flex items-center gap-2">
+              <CheckCircle2 className="w-4 h-4 text-signal shrink-0" />
+              <span className="text-xs font-bold text-ink whitespace-nowrap">
+                {assignedCount} of {totalLocationsCount} Appointed
+              </span>
+              <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-signal/15 text-signal whitespace-nowrap">
+                {progressPercent}%
+              </span>
+            </div>
+
+            <div className="w-28 sm:w-40 bg-surface rounded-full h-2 overflow-hidden border border-line shrink-0">
               <div
                 className="bg-maroon h-full rounded-full transition-all duration-500"
                 style={{ width: `${progressPercent}%` }}
@@ -448,50 +472,18 @@ export const VerificationTeamsPage = () => {
           </div>
         </div>
 
-        {/* Navigation Tabs: Appointment Editor vs Overview Table */}
-        <div className="flex items-center gap-2 border-b border-line pb-1">
-          <button
-            type="button"
-            onClick={() => setActiveTab('appointment')}
-            className={`flex items-center gap-2 px-4 py-2 text-xs font-bold rounded-lg transition-colors cursor-pointer ${
-              activeTab === 'appointment'
-                ? 'bg-maroon text-white shadow-2xs'
-                : 'text-slate hover:text-ink hover:bg-surface'
-            }`}
-          >
-            <Users className="w-3.5 h-3.5" />
-            <span>Team Appointment</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setActiveTab('overview')}
-            className={`flex items-center gap-2 px-4 py-2 text-xs font-bold rounded-lg transition-colors cursor-pointer ${
-              activeTab === 'overview'
-                ? 'bg-maroon text-white shadow-2xs'
-                : 'text-slate hover:text-ink hover:bg-surface'
-            }`}
-          >
-            <Layers className="w-3.5 h-3.5" />
-            <span>Overview Table ({totalLocationsCount})</span>
-          </button>
-        </div>
-
         {/* TAB 1: Team Appointment (Split View) */}
         {activeTab === 'appointment' && (
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-            {/* Left Column: Form Editor (7 cols) */}
-            <div className="lg:col-span-7 bg-card p-5 rounded-2xl border border-line shadow-xs space-y-5">
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 items-start">
+            {/* Left Column: Form Editor */}
+            <div className="bg-card p-3.5 rounded-2xl border border-line shadow-xs space-y-3">
               <div>
-                <h2 className="text-sm font-bold text-ink mb-1">Select Location &amp; Appoint Members</h2>
-                <p className="text-xs text-slate">
-                  Choose any operational location or area from the organizational hierarchy.
-                </p>
+                <h2 className="text-xs font-bold text-ink">Select Location &amp; Appoint Members</h2>
               </div>
 
               {/* Location Tree Select */}
               <div>
-                <label className="block text-xs font-bold text-ink uppercase tracking-wider mb-1.5">
+                <label className="block text-[11px] font-bold text-ink uppercase tracking-wider mb-1">
                   Location (Organizational Hierarchy) <span className="text-red-500">*</span>
                 </label>
                 <LocationTreeSelect
@@ -506,12 +498,12 @@ export const VerificationTeamsPage = () => {
               </div>
 
               {/* Status Banner for Selected Location */}
-              <div className="p-3 bg-surface/60 rounded-xl border border-line flex items-center justify-between text-xs">
+              <div className="p-2.5 bg-surface/60 rounded-lg border border-line flex items-center justify-between text-xs">
                 <div className="flex items-center gap-2">
                   {selectedTeam ? (
-                    <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
                   ) : (
-                    <Clock className="w-4 h-4 text-amber-600 shrink-0" />
+                    <Clock className="w-3.5 h-3.5 text-amber-600 shrink-0" />
                   )}
                   <span className="font-semibold text-ink">
                     {selectedTeam
@@ -533,10 +525,10 @@ export const VerificationTeamsPage = () => {
               </div>
 
               {/* 3 Members Form */}
-              <form onSubmit={handleSaveTeam} className="space-y-4">
-                <div className="border-t border-line pt-4 space-y-4">
+              <form onSubmit={handleSaveTeam} className="space-y-2.5">
+                <div className="border-t border-line pt-2.5 space-y-2.5">
                   {/* Member 1 */}
-                  <div className="p-3.5 bg-surface/40 rounded-xl border border-line/70 space-y-2.5">
+                  <div className="p-2.5 bg-surface/40 rounded-xl border border-line/70 space-y-2">
                     <div className="flex items-center justify-between">
                       <span className="text-xs font-bold text-maroon flex items-center gap-1.5">
                         <span className="w-4 h-4 rounded-full bg-maroon text-white text-[10px] flex items-center justify-center font-bold">1</span>
@@ -545,15 +537,15 @@ export const VerificationTeamsPage = () => {
                       <span className="text-[10px] text-slate font-medium">Required</span>
                     </div>
 
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                       <div>
-                        <label className="block text-[11px] font-medium text-slate mb-1">Full Name</label>
+                        <label className="block text-[11px] font-medium text-slate mb-0.5">Full Name</label>
                         <input
                           type="text"
                           value={member1.name}
                           onChange={(e) => setMember1(p => ({ ...p, name: e.target.value }))}
                           placeholder="e.g. H.M. Karunaratne"
-                          className={`w-full h-8 px-2.5 text-xs bg-card border rounded-lg focus:outline-none focus:border-signal text-ink ${
+                          className={`w-full h-7 px-2.5 text-xs bg-card border rounded-lg focus:outline-none focus:border-signal text-ink ${
                             formErrors.m1Name ? 'border-red-400 ring-1 ring-red-400/20' : 'border-line'
                           }`}
                         />
@@ -561,13 +553,13 @@ export const VerificationTeamsPage = () => {
                       </div>
 
                       <div>
-                        <label className="block text-[11px] font-medium text-slate mb-1">Designation</label>
+                        <label className="block text-[11px] font-medium text-slate mb-0.5">Designation</label>
                         <input
                           type="text"
                           value={member1.designation}
                           onChange={(e) => setMember1(p => ({ ...p, designation: e.target.value }))}
                           placeholder="e.g. Chief Audit Officer"
-                          className={`w-full h-8 px-2.5 text-xs bg-card border rounded-lg focus:outline-none focus:border-signal text-ink ${
+                          className={`w-full h-7 px-2.5 text-xs bg-card border rounded-lg focus:outline-none focus:border-signal text-ink ${
                             formErrors.m1Desig ? 'border-red-400 ring-1 ring-red-400/20' : 'border-line'
                           }`}
                         />
@@ -577,7 +569,7 @@ export const VerificationTeamsPage = () => {
                   </div>
 
                   {/* Member 2 */}
-                  <div className="p-3.5 bg-surface/40 rounded-xl border border-line/70 space-y-2.5">
+                  <div className="p-2.5 bg-surface/40 rounded-xl border border-line/70 space-y-2">
                     <div className="flex items-center justify-between">
                       <span className="text-xs font-bold text-maroon flex items-center gap-1.5">
                         <span className="w-4 h-4 rounded-full bg-maroon text-white text-[10px] flex items-center justify-center font-bold">2</span>
@@ -586,15 +578,15 @@ export const VerificationTeamsPage = () => {
                       <span className="text-[10px] text-slate font-medium">Required</span>
                     </div>
 
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                       <div>
-                        <label className="block text-[11px] font-medium text-slate mb-1">Full Name</label>
+                        <label className="block text-[11px] font-medium text-slate mb-0.5">Full Name</label>
                         <input
                           type="text"
                           value={member2.name}
                           onChange={(e) => setMember2(p => ({ ...p, name: e.target.value }))}
                           placeholder="e.g. S.D. Wijesinghe"
-                          className={`w-full h-8 px-2.5 text-xs bg-card border rounded-lg focus:outline-none focus:border-signal text-ink ${
+                          className={`w-full h-7 px-2.5 text-xs bg-card border rounded-lg focus:outline-none focus:border-signal text-ink ${
                             formErrors.m2Name ? 'border-red-400 ring-1 ring-red-400/20' : 'border-line'
                           }`}
                         />
@@ -602,13 +594,13 @@ export const VerificationTeamsPage = () => {
                       </div>
 
                       <div>
-                        <label className="block text-[11px] font-medium text-slate mb-1">Designation</label>
+                        <label className="block text-[11px] font-medium text-slate mb-0.5">Designation</label>
                         <input
                           type="text"
                           value={member2.designation}
                           onChange={(e) => setMember2(p => ({ ...p, designation: e.target.value }))}
                           placeholder="e.g. Electrical Engineer"
-                          className={`w-full h-8 px-2.5 text-xs bg-card border rounded-lg focus:outline-none focus:border-signal text-ink ${
+                          className={`w-full h-7 px-2.5 text-xs bg-card border rounded-lg focus:outline-none focus:border-signal text-ink ${
                             formErrors.m2Desig ? 'border-red-400 ring-1 ring-red-400/20' : 'border-line'
                           }`}
                         />
@@ -618,7 +610,7 @@ export const VerificationTeamsPage = () => {
                   </div>
 
                   {/* Member 3 */}
-                  <div className="p-3.5 bg-surface/40 rounded-xl border border-line/70 space-y-2.5">
+                  <div className="p-2.5 bg-surface/40 rounded-xl border border-line/70 space-y-2">
                     <div className="flex items-center justify-between">
                       <span className="text-xs font-bold text-maroon flex items-center gap-1.5">
                         <span className="w-4 h-4 rounded-full bg-maroon text-white text-[10px] flex items-center justify-center font-bold">3</span>
@@ -627,15 +619,15 @@ export const VerificationTeamsPage = () => {
                       <span className="text-[10px] text-slate font-medium">Required</span>
                     </div>
 
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                       <div>
-                        <label className="block text-[11px] font-medium text-slate mb-1">Full Name</label>
+                        <label className="block text-[11px] font-medium text-slate mb-0.5">Full Name</label>
                         <input
                           type="text"
                           value={member3.name}
                           onChange={(e) => setMember3(p => ({ ...p, name: e.target.value }))}
                           placeholder="e.g. R.K. Bandara"
-                          className={`w-full h-8 px-2.5 text-xs bg-card border rounded-lg focus:outline-none focus:border-signal text-ink ${
+                          className={`w-full h-7 px-2.5 text-xs bg-card border rounded-lg focus:outline-none focus:border-signal text-ink ${
                             formErrors.m3Name ? 'border-red-400 ring-1 ring-red-400/20' : 'border-line'
                           }`}
                         />
@@ -643,13 +635,13 @@ export const VerificationTeamsPage = () => {
                       </div>
 
                       <div>
-                        <label className="block text-[11px] font-medium text-slate mb-1">Designation</label>
+                        <label className="block text-[11px] font-medium text-slate mb-0.5">Designation</label>
                         <input
                           type="text"
                           value={member3.designation}
                           onChange={(e) => setMember3(p => ({ ...p, designation: e.target.value }))}
                           placeholder="e.g. Storekeeper / Technical Officer"
-                          className={`w-full h-8 px-2.5 text-xs bg-card border rounded-lg focus:outline-none focus:border-signal text-ink ${
+                          className={`w-full h-7 px-2.5 text-xs bg-card border rounded-lg focus:outline-none focus:border-signal text-ink ${
                             formErrors.m3Desig ? 'border-red-400 ring-1 ring-red-400/20' : 'border-line'
                           }`}
                         />
@@ -660,7 +652,7 @@ export const VerificationTeamsPage = () => {
                 </div>
 
                 {/* Footer Buttons */}
-                <div className="flex items-center justify-between gap-3 pt-3 border-t border-line">
+                <div className="flex items-center justify-between gap-3 pt-2 border-t border-line">
                   <button
                     type="button"
                     onClick={() => {
@@ -689,13 +681,10 @@ export const VerificationTeamsPage = () => {
               </form>
             </div>
 
-            {/* Right Column: "All Locations" Panel (5 cols) */}
-            <div className="lg:col-span-5 bg-card p-4 rounded-2xl border border-line shadow-xs space-y-3">
+            {/* Right Column: "All Locations" Panel */}
+            <div className="bg-card p-4 rounded-2xl border border-line shadow-xs space-y-3">
               <div className="flex items-center justify-between pb-2 border-b border-line">
-                <div>
-                  <h3 className="text-sm font-bold text-ink">All Locations ({selectableNodes.length})</h3>
-                  <p className="text-[11px] text-slate">Hierarchy tree order with appointment status</p>
-                </div>
+                <h3 className="text-sm font-bold text-ink">All Locations ({selectableNodes.length})</h3>
               </div>
 
               {/* Filter Row */}
@@ -780,7 +769,6 @@ export const VerificationTeamsPage = () => {
 
                           <div className="min-w-0 flex-1">
                             <p className="text-xs truncate font-medium">{loc.unit_name || loc.name}</p>
-                            <p className="text-[10px] text-slate truncate font-mono">{loc.pathString}</p>
                           </div>
                         </div>
 
@@ -813,12 +801,7 @@ export const VerificationTeamsPage = () => {
         {activeTab === 'overview' && (
           <div className="bg-card rounded-2xl border border-line shadow-xs overflow-hidden">
             <div className="p-4 bg-surface/50 border-b border-line flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <h3 className="text-sm font-bold text-ink">Annual Verification Teams Overview — {year}</h3>
-                <p className="text-xs text-slate">
-                  Complete status of all {totalLocationsCount} locations grouped dynamically by parent hierarchy node.
-                </p>
-              </div>
+              <h3 className="text-sm font-bold text-ink">Annual Verification Teams Overview — {year}</h3>
 
               <div className="flex items-center gap-2">
                 <span className="text-xs font-semibold px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200">
@@ -854,7 +837,7 @@ export const VerificationTeamsPage = () => {
                         <tr className="bg-maroon-tint/50 text-maroon font-bold">
                           <td colSpan={7} className="py-2 px-3 text-xs tracking-wide">
                             <div className="flex items-center justify-between">
-                              <span>HIERARCHY GROUP: {groupName.toUpperCase()}</span>
+                              <span>{groupName.toUpperCase()}</span>
                               <span className="text-[11px] font-mono font-medium">
                                 {groupAssigned} of {locs.length} assigned
                               </span>
@@ -884,7 +867,6 @@ export const VerificationTeamsPage = () => {
                                   )}
                                   <span>{loc.unit_name || loc.name}</span>
                                 </div>
-                                <div className="text-[10px] text-slate font-mono truncate max-w-xs">{loc.pathString}</div>
                               </td>
                               <td className="py-2 px-3 text-center">
                                 {isAssigned ? (
@@ -930,16 +912,32 @@ export const VerificationTeamsPage = () => {
                                 )}
                               </td>
                               <td className="py-2 px-3 text-center">
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setSelectedUnitId(id);
-                                    setActiveTab('appointment');
-                                  }}
-                                  className="text-xs text-maroon hover:underline font-semibold cursor-pointer"
-                                >
-                                  Edit
-                                </button>
+                                <div className="flex items-center justify-center gap-1.5">
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setSelectedUnitId(id);
+                                      setActiveTab('appointment');
+                                    }}
+                                    className="text-xs text-maroon hover:underline font-semibold cursor-pointer"
+                                  >
+                                    Edit
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={!isAssigned}
+                                    onClick={() => { if (isAssigned) { setLetterModalLocation(loc); setLetterModalOpen(true); } }}
+                                    className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold border transition-colors ${
+                                      isAssigned
+                                        ? 'bg-[#f6c026]/15 text-[#5a1230] border-[#f6c026]/50 hover:bg-[#f6c026]/30 cursor-pointer'
+                                        : 'bg-surface/50 text-slate/40 border-line/40 cursor-not-allowed'
+                                    }`}
+                                    title={isAssigned ? `Generate appointment letter for ${loc.unit_name || loc.name}` : 'Appoint the 3-member team first'}
+                                  >
+                                    <FileText className="w-2.5 h-2.5" />
+                                    Letter
+                                  </button>
+                                </div>
                               </td>
                             </tr>
                           );
@@ -953,6 +951,16 @@ export const VerificationTeamsPage = () => {
           </div>
         )}
       </div>
+
+      {/* Appointment Letter Modal (per single location) */}
+      {letterModalOpen && letterModalLocation && (
+        <AppointmentLetterModal
+          open={letterModalOpen}
+          onClose={() => { setLetterModalOpen(false); setLetterModalLocation(null); }}
+          year={year}
+          location={letterModalLocation}
+        />
+      )}
     </AppShell>
   );
 };

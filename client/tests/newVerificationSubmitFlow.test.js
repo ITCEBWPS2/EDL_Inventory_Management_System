@@ -2,9 +2,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import React from 'react';
 import { safeNode } from '../src/utils/safeNode.js';
 import { hasTestGeneratedData } from '../src/utils/verificationTestHelper.js';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
 
 test('New Verification Submit Flow, safeNode & ErrorBoundary Regression Tests', async (t) => {
   await t.test('1. safeNode guard blocks DOM Nodes and non-React objects without throwing', () => {
@@ -39,7 +43,7 @@ test('New Verification Submit Flow, safeNode & ErrorBoundary Regression Tests', 
   });
 
   await t.test('2. ErrorBoundary defines componentDidUpdate for automatic reset on resetKey / location change', () => {
-    const errorBoundaryPath = path.resolve(process.cwd(), 'client/src/components/common/ErrorBoundary.jsx');
+    const errorBoundaryPath = path.resolve(__dirname, '../src/components/common/ErrorBoundary.jsx');
     const content = fs.readFileSync(errorBoundaryPath, 'utf8');
 
     assert.ok(content.includes('componentDidUpdate(prevProps)'), 'Must implement componentDidUpdate');
@@ -49,7 +53,7 @@ test('New Verification Submit Flow, safeNode & ErrorBoundary Regression Tests', 
   });
 
   await t.test('3. ErrorBoundary handleReset clears error and triggers onReset callback', () => {
-    const errorBoundaryPath = path.resolve(process.cwd(), 'client/src/components/common/ErrorBoundary.jsx');
+    const errorBoundaryPath = path.resolve(__dirname, '../src/components/common/ErrorBoundary.jsx');
     const content = fs.readFileSync(errorBoundaryPath, 'utf8');
 
     assert.ok(content.includes('handleReset = () =>'), 'Must define handleReset method');
@@ -60,7 +64,7 @@ test('New Verification Submit Flow, safeNode & ErrorBoundary Regression Tests', 
   await t.test('4. Step 2 JSX in NewVerification does NOT leak document.body via comma operator', async () => {
     const fs = await import('node:fs');
     const path = await import('node:path');
-    const newVerifPath = path.resolve(process.cwd(), 'client/src/pages/NewVerification.jsx');
+    const newVerifPath = path.resolve(__dirname, '../src/pages/NewVerification.jsx');
     const content = fs.readFileSync(newVerifPath, 'utf8');
 
     // Must NOT have `currentStep === 2 && ( ... document.body )`

@@ -5,7 +5,7 @@ import { HubPage } from '../components/common/HubPage';
 import { ClipboardCheck, ClipboardList, Trash2, History, Users } from 'lucide-react';
 
 export const AnnualVerificationOverviewPage = () => {
-  const { canWrite } = useAuth();
+  const { canWrite, canManageVerificationTeams } = useAuth();
   const toast = useToast();
 
   const handleNewVerificationClick = (e) => {
@@ -55,13 +55,20 @@ export const AnnualVerificationOverviewPage = () => {
     }
   ];
 
+  const visibleCards = verificationCards.filter(card => {
+    if (card.id === 'card-verification-teams') {
+      return canManageVerificationTeams;
+    }
+    return true;
+  });
+
   return (
     <HubPage
       title="Annual Verification"
       subtitle="Start a new count, record issued / destroyed items and review past verifications."
       icon={ClipboardCheck}
       breadcrumbs={[{ label: 'Annual Verification' }]}
-      cards={verificationCards}
+      cards={visibleCards}
       backTo="/"
     />
   );

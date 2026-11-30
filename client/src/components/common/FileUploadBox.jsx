@@ -1,6 +1,6 @@
 import React, { useRef, useState } from 'react';
 import { UploadCloud, FileCheck, X, Eye, AlertCircle, Sparkles } from 'lucide-react';
-import toast from 'react-hot-toast';
+import { useToast } from '../../context/ToastContext';
 import {
   MAX_ATTACHMENT_BYTES,
   MAX_ATTACHMENT_KB,
@@ -18,6 +18,7 @@ export const FileUploadBox = ({
   accept = 'image/png,image/jpeg,image/webp,image/jpg',
   className = ''
 }) => {
+  const toast = useToast();
   const fileInputRef = useRef(null);
   const [dragOver, setDragOver] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');

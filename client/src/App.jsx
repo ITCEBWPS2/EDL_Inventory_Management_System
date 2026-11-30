@@ -36,8 +36,8 @@ import { NotFoundPage } from './pages/NotFoundPage';
 import { ErrorBoundary } from './components/common/ErrorBoundary';
 
 // Protected Route Guard
-const ProtectedRoute = ({ children, allowedRoles = [], requireWrite = false, requiredPermission = null }) => {
-  const { user, loading, canRead, canWrite, isSuperAdmin, logout, can } = useAuth();
+const ProtectedRoute = ({ children, allowedRoles = [], requireWrite = false, requiredPermission = null, requireVerificationTeams = false }) => {
+  const { user, loading, canRead, canWrite, isSuperAdmin, logout, can, canManageVerificationTeams } = useAuth();
   const location = useLocation();
   const toast = useToast();
 
@@ -86,6 +86,31 @@ const ProtectedRoute = ({ children, allowedRoles = [], requireWrite = false, req
             className="mt-6 px-4 py-2 bg-ink hover:bg-[#193254] text-white rounded text-xs font-semibold transition-colors"
           >
             Log Out / Switch Account
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  // Check Verification Teams access if required
+  if (requireVerificationTeams && !canManageVerificationTeams) {
+    return (
+      <div className="min-h-screen bg-surface flex items-center justify-center p-4">
+        <div className="bg-card rounded-xl border border-line p-8 max-w-md text-center shadow-card">
+          <div className="w-12 h-12 rounded-full bg-[#B4483A]/10 text-[#B4483A] flex items-center justify-center mx-auto mb-4 font-bold text-xl">
+            !
+          </div>
+          <h2 className="text-base font-semibold text-ink">Access Denied</h2>
+          <p className="text-xs text-slate mt-2 leading-relaxed">
+            You do not have permission to manage verification teams. This area is restricted to Super Administrators and CE (Com).
+          </p>
+          <button
+            onClick={() => {
+              window.location.href = '/verification';
+            }}
+            className="mt-6 px-4 py-2 bg-ink hover:bg-[#193254] text-white rounded text-xs font-semibold transition-colors cursor-pointer"
+          >
+            Return to Annual Verification
           </button>
         </div>
       </div>
@@ -210,8 +235,8 @@ export default function App() {
               {/* 3. Annual Verification */}
               <Route path="/verification" element={<ProtectedRoute><AnnualVerificationOverviewPage /></ProtectedRoute>} />
               <Route path="/annual-verification" element={<ProtectedRoute><AnnualVerificationOverviewPage /></ProtectedRoute>} />
-              <Route path="/verification/teams" element={<ProtectedRoute requiredPermission="manage_verification_teams"><VerificationTeamsPage /></ProtectedRoute>} />
-              <Route path="/annual-verification/teams" element={<ProtectedRoute requiredPermission="manage_verification_teams"><VerificationTeamsPage /></ProtectedRoute>} />
+              <Route path="/verification/teams" element={<ProtectedRoute requireVerificationTeams><VerificationTeamsPage /></ProtectedRoute>} />
+              <Route path="/annual-verification/teams" element={<ProtectedRoute requireVerificationTeams><VerificationTeamsPage /></ProtectedRoute>} />
               <Route path="/verification/new" element={<ProtectedRoute requiredPermission="add_inventory"><NewVerification /></ProtectedRoute>} />
               <Route path="/verification/history" element={<ProtectedRoute><VerificationHistory /></ProtectedRoute>} />
               <Route path="/verification/issued-destroyed" element={<ProtectedRoute><IssuedDestroyedPage /></ProtectedRoute>} />

@@ -2,11 +2,11 @@ const express = require('express');
 const router = express.Router();
 const verificationTeamController = require('../controllers/verificationTeamController');
 const requireAuth = require('../middleware/requireAuth');
-const requirePermission = require('../middleware/requirePermission');
+const { requireVerificationTeamsAccess } = require('../middleware/canManageVerificationTeams');
 
-// Verification Teams routes are strictly protected by manage_verification_teams capability
+// Verification Teams routes are strictly protected: Super Admin and CE (Com) only
 router.use(requireAuth);
-router.use(requirePermission('manage_verification_teams'));
+router.use(requireVerificationTeamsAccess);
 
 router.get('/locations', verificationTeamController.getLocations);
 router.get('/', verificationTeamController.getTeams);

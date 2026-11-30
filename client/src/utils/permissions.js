@@ -40,6 +40,32 @@ export const DEFAULT_NOPERM_PERMISSIONS = {
 };
 
 /**
+ * Shared employee-like helper: treats CE (Com) as an Employee with Read Write access everywhere.
+ */
+export const isEmployeeLike = (user) => Boolean(user && (user.role === 'employee' || user.role === 'ce_com'));
+
+/**
+ * Single permission check helper for Verification Teams management.
+ * Strictly allowed ONLY for Super Admin and CE (Com).
+ */
+export const canManageVerificationTeams = (user) => {
+  if (!user || !user.role) return false;
+  return user.role === 'super_admin' || user.role === 'ce_com';
+};
+
+/**
+ * Formats a role key into a human-readable label.
+ */
+export const formatRoleLabel = (role) => {
+  if (!role) return 'User';
+  if (role === 'ce_com') return 'CE (Com)';
+  return role
+    .split('_')
+    .map(w => w.charAt(0).toUpperCase() + w.slice(1))
+    .join(' ');
+};
+
+/**
  * Checks if a user has a specific granular capability.
  * @param {string} permissionKey - e.g. 'delete_inventory', 'add_inventory', etc.
  * @param {object} user - User profile object from AuthContext
@@ -48,48 +74,36 @@ export const DEFAULT_NOPERM_PERMISSIONS = {
 export const can = (permissionKey, user) => {
   if (!user || !user.role) return false;
 
-  const isCeCom = user.role === 'ce_com' || user.username === 'cecom' || (user.full_name && /CE\s*\(Com\)/i.test(user.full_name));
-
-  // CE (Com) user has manage_verification_teams access but strictly NO User Management access
-  if (isCeCom) {
-    if (permissionKey === 'manage_permissions') return false;
-    if (permissionKey === 'manage_verification_teams') return true;
-  }
-
   // Administrators have full access across all operations
   if (user.role === 'super_admin' || user.role === 'local_admin') {
     return true;
   }
 
-  // Check user's resolved permissions object if explicitly present
+  // Check user's resolved permissions object if explicitly present (for non-verification-team keys)
   if (user.permissions && typeof user.permissions[permissionKey] !== 'undefined') {
     return Boolean(user.permissions[permissionKey]);
   }
 
-  // Unit Head has full inventory and report operations, but cannot manage users or verification teams unless granted
+  // Unit Head has full inventory and report operations, but cannot manage users
   if (user.role === 'unit_head') {
-    if (permissionKey === 'manage_permissions' || permissionKey === 'manage_verification_teams') {
+    if (permissionKey === 'manage_permissions') {
       return false;
     }
     return true;
   }
 
-  // Employee role
-  if (user.role === 'employee') {
-    if (user.permission_level === 'no_permission' || user.permission_level === 'disposal_only') {
+  // Employee & CE (Com) roles: CE (Com) always has Read Write operational permissions
+  if (isEmployeeLike(user)) {
+    const effectivePermLevel = user.role === 'ce_com' ? 'read_write' : user.permission_level;
+
+    if (effectivePermLevel === 'no_permission' || effectivePermLevel === 'disposal_only') {
       return false;
     }
 
-    if (permissionKey === 'manage_verification_teams') {
-      return Boolean(user.permissions?.manage_verification_teams);
-    }
-
-    // Fallback based on permission_level tier
-    if (user.permission_level === 'read_only') {
+    if (effectivePermLevel === 'read_only') {
       return Boolean(DEFAULT_READONLY_PERMISSIONS[permissionKey]);
     }
 
-    // Default read_write employee
     return Boolean(DEFAULT_EMPLOYEE_PERMISSIONS[permissionKey]);
   }
 

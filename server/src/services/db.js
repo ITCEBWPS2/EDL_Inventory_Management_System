@@ -459,6 +459,11 @@ const db = {
 
   async setUserUnits(userId, unitIds) {
     await UserUnit.deleteMany({ user_id: userId });
+    // Super Admins have system-wide access and must never have unit assignments
+    const profile = await Profile.findOne({ id: userId }).lean();
+    if (profile && profile.role === 'super_admin') {
+      return [];
+    }
     if (Array.isArray(unitIds) && unitIds.length > 0) {
       const docs = unitIds.map(uid => ({
         id: uuidv4(),

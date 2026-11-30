@@ -29,9 +29,17 @@ const verificationTeamController = {
         return [...nodes].sort((a, b) => getSortOrder(a) - getSortOrder(b));
       };
 
+      const unitIds = new Set(allUnits.map(u => String(u.id || u._id)));
+
       // Build recursive hierarchical tree
       const buildSubTree = (parentId = null) => {
-        const matching = allUnits.filter(u => (u.parent_unit_id || null) === parentId);
+        let matching;
+        if (parentId === null) {
+          matching = allUnits.filter(u => !u.parent_unit_id || !unitIds.has(String(u.parent_unit_id)));
+        } else {
+          matching = allUnits.filter(u => String(u.parent_unit_id) === String(parentId));
+        }
+
         return sortNodes(matching).map(u => ({
           _id: u._id || u.id,
           id: u.id || u._id,
@@ -142,7 +150,7 @@ const verificationTeamController = {
         entity_reference: `${unit_name} (${year})`,
         unit_id: String(unit_id),
         unit_name: String(unit_name),
-        description: `${req.user?.full_name || 'User'} saved verification team for '${unit_name}' (${year})`,
+        description: `${req.user?.full_name || 'User'} (${req.user?.role || 'role'}) saved verification team for '${unit_name}' (${year})`,
         req,
         res
       });
@@ -184,7 +192,7 @@ const verificationTeamController = {
         entity_reference: `${deleted.unit_name} (${year})`,
         unit_id: unitId,
         unit_name: deleted.unit_name,
-        description: `${req.user?.full_name || 'User'} removed verification team for '${deleted.unit_name}' (${year})`,
+        description: `${req.user?.full_name || 'User'} (${req.user?.role || 'role'}) removed verification team for '${deleted.unit_name}' (${year})`,
         req,
         res
       });

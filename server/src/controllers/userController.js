@@ -21,7 +21,7 @@ const userController = {
       const usersWithUnits = await Promise.all(
         profiles.map(async (p) => {
           const unitIds = await db.getUserUnits(p.id);
-          const assignedUnits = allUnits.filter(u => unitIds.includes(u.id));
+          const assignedUnits = p.role === 'super_admin' ? [] : allUnits.filter(u => unitIds.includes(u.id));
           return {
             id: p.id,
             username: p.username,
@@ -90,10 +90,13 @@ const userController = {
         });
       }
 
-      // Enforce unit assignment (optional for disposal_only)
+      // Enforce unit assignment (optional for disposal_only, NOT required for super_admin)
+      const isSuperAdmin = role === 'super_admin';
       const isDisposalOnly = role === 'employee' && permission_level === 'disposal_only';
       let selectedUnitId = null;
-      if (unit_id) {
+      if (isSuperAdmin) {
+        selectedUnitId = null;
+      } else if (unit_id) {
         selectedUnitId = unit_id;
       } else if (Array.isArray(unit_ids)) {
         if (unit_ids.length > 1) {
@@ -107,7 +110,7 @@ const userController = {
         selectedUnitId = unit_ids;
       }
 
-      if (!selectedUnitId && !isDisposalOnly) {
+      if (!isSuperAdmin && !selectedUnitId && !isDisposalOnly) {
         return res.status(400).json({
           success: false,
           message: 'Each user must be assigned to exactly one unit.'
@@ -152,10 +155,13 @@ const userController = {
       }
 
       // Permission level rules:
-      // Only employee role uses permission_level: 'read_write', 'read_only', 'no_permission', 'disposal_only'
-      // Non-employee roles (super_admin, local_admin, unit_head) must have permission_level: null
+      // - employee: 'read_write', 'read_only', 'no_permission', 'disposal_only'
+      // - ce_com: always 'read_write'
+      // - non-employee/non-ce_com roles (super_admin, local_admin, unit_head): null
       let assignedPermission = null;
-      if (role === 'employee') {
+      if (role === 'ce_com') {
+        assignedPermission = 'read_write';
+      } else if (role === 'employee') {
         const validPerms = ['read_write', 'read_only', 'no_permission', 'disposal_only'];
         assignedPermission = validPerms.includes(permission_level) ? permission_level : 'read_write';
       }
@@ -181,8 +187,10 @@ const userController = {
         password_hash
       }, req.user.role);
 
-      // Write unit assignment if provided (optional for disposal_only)
-      if (selectedUnitId) {
+      // Write unit assignment if provided (super_admin always has zero unit assignments)
+      if (isSuperAdmin) {
+        await db.setUserUnits(newId, []);
+      } else if (selectedUnitId) {
         await db.setUserUnits(newId, [selectedUnitId]);
       } else {
         await db.setUserUnits(newId, []);
@@ -247,6 +255,7 @@ const userController = {
       // Validate single unit assignment if unit change requested
       const finalRole = role !== undefined ? role : profile.role;
       const finalPerm = permission_level !== undefined ? permission_level : profile.permission_level;
+      const isSuperAdmin = finalRole === 'super_admin';
       const isDisposalOnly = finalRole === 'employee' && finalPerm === 'disposal_only';
 
       let selectedUnitId = undefined;
@@ -266,17 +275,39 @@ const userController = {
         }
       }
 
-      if (selectedUnitId !== undefined) {
+      if (profile.role === 'super_admin' && role !== undefined && role !== 'super_admin') {
+        // User was Super Admin and is changing to another role: a unit must be selected
+        if (!selectedUnitId && !isDisposalOnly) {
+          return res.status(400).json({
+            success: false,
+            message: 'Each user must be assigned to exactly one unit.'
+          });
+        }
+        if (selectedUnitId) {
+          const allUnits = await db.getUnits();
+          const targetUnit = allUnits.find(u => u.id === selectedUnitId);
+          if (!targetUnit) {
+            return res.status(400).json({
+              success: false,
+              message: 'The selected unit does not exist.'
+            });
+          }
+          if (targetUnit.unit_type === 'area') {
+            return res.status(400).json({
+              success: false,
+              message: 'Branch and area nodes are structural only and cannot be assigned to users. Please select an operational unit or CSC.'
+            });
+          }
+        }
+      } else if (selectedUnitId !== undefined) {
         if (!selectedUnitId) {
-          if (!isDisposalOnly) {
+          if (!isDisposalOnly && !isSuperAdmin) {
             return res.status(400).json({
               success: false,
               message: 'Each user must be assigned to exactly one unit.'
             });
           }
-          // For disposal_only, empty unit clears unit assignment (handles all units)
-          await db.setUserUnits(id, []);
-        } else {
+        } else if (!isSuperAdmin) {
           const allUnits = await db.getUnits();
           const targetUnit = allUnits.find(u => u.id === selectedUnitId);
           if (!targetUnit) {
@@ -292,9 +323,6 @@ const userController = {
               message: 'Branch and area nodes are structural only and cannot be assigned to users. Please select an operational unit or CSC.'
             });
           }
-
-          // Replace the existing unit assignment with the single new unit
-          await db.setUserUnits(id, [selectedUnitId]);
         }
       }
 
@@ -333,8 +361,10 @@ const userController = {
 
       if (full_name !== undefined) updates.full_name = full_name;
       if (role !== undefined) updates.role = role;
-      
-      if (finalRole === 'employee') {
+
+      if (finalRole === 'ce_com') {
+        updates.permission_level = 'read_write';
+      } else if (finalRole === 'employee') {
         if (permission_level !== undefined) {
           const validPerms = ['read_write', 'read_only', 'no_permission', 'disposal_only'];
           updates.permission_level = validPerms.includes(permission_level) ? permission_level : 'read_write';
@@ -348,6 +378,25 @@ const userController = {
 
       const existing = await db.getProfileById(id);
       const updated = await db.updateProfile(id, updates, req.user.role);
+
+      // Apply unit assignments now that profile has been updated
+      if (isSuperAdmin) {
+        // Super Admin has system-wide access to all units.
+        // Always remove any user_units assignments for that user.
+        await db.setUserUnits(id, []);
+      } else if (profile.role === 'super_admin' && role !== undefined && role !== 'super_admin') {
+        if (selectedUnitId) {
+          await db.setUserUnits(id, [selectedUnitId]);
+        } else {
+          await db.setUserUnits(id, []);
+        }
+      } else if (selectedUnitId !== undefined) {
+        if (!selectedUnitId) {
+          await db.setUserUnits(id, []);
+        } else {
+          await db.setUserUnits(id, [selectedUnitId]);
+        }
+      }
 
       const allUnits = await db.getUnits();
       const assignedUnitIds = await db.getUserUnits(id);

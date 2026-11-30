@@ -86,7 +86,7 @@ export async function generateVerificationTeamsDocx(teams = [], groupedData = {}
                 spacing: { before: 80, after: 80 },
                 children: [
                   new TextRun({
-                    text: `HIERARCHY GROUP: ${groupName.toUpperCase()} (${appointedInGroup.length} appointed)`,
+                    text: `${groupName.toUpperCase()} (${appointedInGroup.length} appointed)`,
                     bold: true,
                     color: MAROON_COLOR,
                     size: 19
@@ -114,8 +114,7 @@ export async function generateVerificationTeamsDocx(teams = [], groupedData = {}
             new TableCell({
               width: { size: 3200, type: WidthType.DXA },
               children: [
-                new Paragraph({ children: [new TextRun({ text: loc.unit_name || loc.name, bold: true, size: 18 })] }),
-                new Paragraph({ children: [new TextRun({ text: loc.pathString || loc.unit_code || '', size: 15, color: '6B7280' })] })
+                new Paragraph({ children: [new TextRun({ text: loc.unit_name || loc.name, bold: true, size: 18 })] })
               ]
             }),
             new TableCell({

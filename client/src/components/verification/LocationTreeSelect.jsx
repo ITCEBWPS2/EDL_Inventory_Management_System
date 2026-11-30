@@ -298,11 +298,6 @@ export const LocationTreeSelect = ({
               <span className="font-semibold text-ink truncate">
                 {selectedNode.unit_name || selectedNode.name}
               </span>
-              {selectedNode.unit_code && (
-                <span className="text-[10px] font-mono text-slate bg-surface px-1.5 py-0.5 rounded border border-line shrink-0">
-                  {selectedNode.unit_code}
-                </span>
-              )}
             </>
           ) : (
             <span className="text-slate italic">{placeholder}</span>
@@ -311,16 +306,6 @@ export const LocationTreeSelect = ({
 
         <ChevronDown className={`w-4 h-4 text-slate transition-transform shrink-0 ${isOpen ? 'rotate-180 text-maroon' : ''}`} />
       </button>
-
-      {/* Full Path Breadcrumb Under Select Box */}
-      {selectedPath && (
-        <div className="mt-1.5 px-1 flex items-center gap-1.5 text-[11px] text-slate font-mono overflow-x-auto">
-          <span className="text-[10px] font-sans font-semibold uppercase tracking-wider text-slate/70">Path:</span>
-          <span className="truncate text-ink font-medium" title={selectedPath}>
-            {selectedPath}
-          </span>
-        </div>
-      )}
 
       {/* Dropdown Popover */}
       {isOpen && (

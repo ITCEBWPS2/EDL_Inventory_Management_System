@@ -16,7 +16,7 @@ import { validateEmail, normalizeIdentifier } from '../utils/authValidation';
 import { 
   UserCheck, UserX, Shield, Warehouse, Plus, Eye, EyeOff, 
   Search, ChevronDown, ChevronRight, Building2, MapPin, 
-  CheckCircle2, AlertCircle 
+  CheckCircle2, AlertCircle, Globe 
 } from 'lucide-react';
 
 // Recursive Tree Node for the Single-Select Unit Picker
@@ -204,13 +204,13 @@ export const UserManagementPage = () => {
     setShowPassword(false);
     setEmailError('');
     setUnitSearch('');
-    const currentUnitId = (user.units && user.units.length > 0) ? user.units[0].id : '';
+    const currentUnitId = user.role === 'super_admin' ? '' : ((user.units && user.units.length > 0) ? user.units[0].id : '');
     setFormData({
       username: user.username,
       full_name: user.full_name,
       email: user.email || '',
       role: user.role,
-      permission_level: user.role === 'employee' ? (user.permission_level || 'read_write') : null,
+      permission_level: user.role === 'ce_com' ? 'read_write' : (user.role === 'employee' ? (user.permission_level || 'read_write') : null),
       contact_info: user.contact_info || '',
       password: '',
       unit_id: currentUnitId
@@ -280,9 +280,10 @@ export const UserManagementPage = () => {
       return;
     }
 
+    const isSuperAdmin = formData.role === 'super_admin';
     const isDisposalOnly = formData.role === 'employee' && formData.permission_level === 'disposal_only';
 
-    if (!formData.unit_id && !isDisposalOnly) {
+    if (!formData.unit_id && !isDisposalOnly && !isSuperAdmin) {
       toast.error('Please select an assigned organizational unit for this staff account.');
       return;
     }
@@ -298,9 +299,9 @@ export const UserManagementPage = () => {
       full_name: formData.full_name.trim(),
       username: formData.username.trim(),
       email: normalizedEmail,
-      unit_id: formData.unit_id || null,
-      unit_ids: formData.unit_id ? [formData.unit_id] : [],
-      permission_level: formData.role === 'employee' ? (formData.permission_level || 'read_write') : null
+      unit_id: isSuperAdmin ? null : (formData.unit_id || null),
+      unit_ids: isSuperAdmin ? [] : (formData.unit_id ? [formData.unit_id] : []),
+      permission_level: formData.role === 'ce_com' ? 'read_write' : (formData.role === 'employee' ? (formData.permission_level || 'read_write') : null)
     };
 
     setSubmitting(true);
@@ -346,7 +347,7 @@ export const UserManagementPage = () => {
     formData.username.trim() &&
     formData.full_name.trim() &&
     formData.role &&
-    formData.unit_id &&
+    (formData.role === 'super_admin' || (formData.role === 'employee' && formData.permission_level === 'disposal_only') || formData.unit_id) &&
     (editingUser || formData.password)
   );
 
@@ -368,11 +369,20 @@ export const UserManagementPage = () => {
       accessor: 'role',
       width: 140,
       minWidth: 120,
-      render: (row) => (
-        <span className="font-medium capitalize text-ink">
-          {row.role.replace('_', ' ')}
-        </span>
-      )
+      render: (row) => {
+        if (row.role === 'ce_com') {
+          return (
+            <span className="font-semibold text-maroon bg-maroon-tint/80 px-2 py-0.5 rounded border border-maroon/20 text-xs">
+              CE (Com)
+            </span>
+          );
+        }
+        return (
+          <span className="font-medium capitalize text-ink">
+            {row.role.replace('_', ' ')}
+          </span>
+        );
+      }
     },
     {
       header: 'Permission Level',
@@ -380,6 +390,13 @@ export const UserManagementPage = () => {
       width: 140,
       minWidth: 130,
       render: (row) => {
+        if (row.role === 'ce_com') {
+          return (
+            <span className="px-2 py-0.5 rounded text-xs font-semibold bg-maroon-tint/80 text-maroon border border-maroon/20">
+              Read Write + Teams
+            </span>
+          );
+        }
         if (!row.permission_level) return <span className="text-slate text-[11px]">System Full</span>;
         if (row.permission_level === 'disposal_only') {
           return (
@@ -409,7 +426,12 @@ export const UserManagementPage = () => {
       minWidth: 160,
       render: (row) => (
         <div className="max-w-xs">
-          {row.units && row.units.length > 0 ? (
+          {row.role === 'super_admin' ? (
+            <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-xs font-semibold bg-maroon/10 border border-maroon/20 text-maroon">
+              <Globe className="w-3.5 h-3.5 text-maroon shrink-0" />
+              All Units
+            </span>
+          ) : row.units && row.units.length > 0 ? (
             <div className="flex items-center gap-1.5">
               <span className="text-xs font-semibold text-ink truncate">{row.units[0].unit_name}</span>
               <span className="text-[10px] bg-surface px-1.5 py-0.5 rounded border border-line text-slate font-mono shrink-0">
@@ -455,8 +477,8 @@ export const UserManagementPage = () => {
       'Full Name': u.full_name || '—',
       'Username': u.username || '—',
       'Email': u.email || '—',
-      'Role': (u.role || '').replace(/_/g, ' '),
-      'Assigned Unit(s)': (u.units || []).map(un => un.unit_name).join('; ') || '—',
+      'Role': u.role === 'ce_com' ? 'CE (Com)' : (u.role || '').replace(/_/g, ' '),
+      'Assigned Unit': u.role === 'super_admin' ? 'All Units' : ((u.units || []).map(un => un.unit_name).join('; ') || 'None assigned'),
       'Status': u.is_active ? 'Active' : 'Inactive'
     }));
     exportToCSV(exportData, `EDL_Staff_Directory_${new Date().toISOString().split('T')[0]}.csv`);
@@ -604,7 +626,7 @@ export const UserManagementPage = () => {
                   setFormData(p => ({
                     ...p,
                     role: newRole,
-                    permission_level: newRole === 'employee' ? (p.permission_level || 'read_write') : null
+                    permission_level: newRole === 'ce_com' ? 'read_write' : (newRole === 'employee' ? (p.permission_level || 'read_write') : null)
                   }));
                 }}
                 className="w-full px-3 py-2 bg-surface border border-line rounded focus:outline-none focus:border-signal text-ink"
@@ -613,16 +635,32 @@ export const UserManagementPage = () => {
                 <option value="local_admin">Local Admin</option>
                 <option value="unit_head">Unit Head</option>
                 <option value="employee">Employee</option>
+                <option value="ce_com">CE (Com)</option>
               </select>
               <p className="text-[11px] text-slate mt-1">
                 {formData.role === 'super_admin' && 'Super Admin: System-wide access, can manage item category types, categories, and all unit inventories.'}
                 {formData.role === 'local_admin' && 'Local Admin: Full regional administration, can manage item category types, categories, and authorized units.'}
                 {formData.role === 'unit_head' && 'Unit Head: Unit governance, can manage item category types, verify inventory, and approve transactions.'}
                 {formData.role === 'employee' && 'Employee: Operational staff. Can view categories and item types, but cannot add, edit, or delete category types.'}
+                {formData.role === 'ce_com' && 'CE (Com): Employee with Read Write access, plus can appoint Annual Verification Teams.'}
               </p>
             </div>
 
-            {formData.role === 'employee' ? (
+            {formData.role === 'ce_com' ? (
+              <div>
+                <label className="block font-medium text-ink mb-1">Employee Permission Level</label>
+                <select
+                  disabled
+                  value="read_write"
+                  className="w-full px-3 py-2 bg-surface/70 border border-line rounded text-slate cursor-not-allowed font-medium opacity-80"
+                >
+                  <option value="read_write">Read Write (Full Inventory Access)</option>
+                </select>
+                <p className="text-[11px] text-maroon font-medium mt-1">
+                  CE (Com) always has Read Write access
+                </p>
+              </div>
+            ) : formData.role === 'employee' ? (
               <div>
                 <label className="block font-medium text-ink mb-1">Employee Permission Level</label>
                 <select
@@ -683,114 +721,127 @@ export const UserManagementPage = () => {
           <div>
             <div className="flex items-center justify-between mb-1.5">
               <label className="block font-medium text-ink">
-                Assigned Organizational Unit {formData.role === 'employee' && formData.permission_level === 'disposal_only' ? (
-                  <span className="text-slate font-normal">(Optional)</span>
-                ) : (
-                  <span className="text-[#B4483A]">*</span>
+                Assigned Organizational Unit {formData.role === 'super_admin' ? null : (
+                  formData.role === 'employee' && formData.permission_level === 'disposal_only' ? (
+                    <span className="text-slate font-normal">(Optional)</span>
+                  ) : (
+                    <span className="text-[#B4483A]">*</span>
+                  )
                 )}
               </label>
-              {isLocalAdmin && (
+              {isLocalAdmin && formData.role !== 'super_admin' && (
                 <span className="text-[10px] text-signal font-mono font-medium">
                   Scoped to your administrative units
                 </span>
               )}
             </div>
 
-            {formData.role === 'employee' && formData.permission_level === 'disposal_only' && (
-              <p className="text-[11px] text-slate mb-2 bg-surface/60 p-2 rounded border border-line">
-                Receives and handles disposal requests from all units. Assign units only to limit the requests this person receives.
-              </p>
-            )}
-
-            {/* Selected unit feedback banner */}
-            {selectedUnit ? (
-              <div
-                className="mb-2 px-3 py-2 bg-[#2F7A5C]/10 border border-[#2F7A5C]/30 rounded-lg flex items-center justify-between gap-2"
-                title={`${selectedUnit.unit_code} • ${selectedUnit.unit_type?.toUpperCase() || ''}${selectedUnit.location ? ` • ${selectedUnit.location}` : ''}`}
-              >
-                <div className="flex items-center gap-2 min-w-0">
-                  <CheckCircle2 className="w-4 h-4 text-[#2F7A5C] shrink-0" />
-                  <span className="text-xs font-semibold text-ink truncate">
-                    {selectedUnit.unit_name}
-                  </span>
-                </div>
-                <div className="flex items-center gap-2 shrink-0">
-                  <span className="text-[10px] font-medium text-[#2F7A5C] bg-[#2F7A5C]/15 px-2 py-0.5 rounded">
-                    Assigned Unit
-                  </span>
-                  {formData.role === 'employee' && formData.permission_level === 'disposal_only' && (
-                    <button
-                      type="button"
-                      onClick={() => setFormData(p => ({ ...p, unit_id: '' }))}
-                      className="text-[10px] text-rose-600 hover:underline cursor-pointer"
-                    >
-                      Clear Unit Assignment
-                    </button>
-                  )}
-                </div>
-              </div>
-            ) : formData.role === 'employee' && formData.permission_level === 'disposal_only' ? (
-              <div className="mb-2 p-2.5 bg-signal/10 border border-signal/30 rounded-lg flex items-center gap-2 text-signal">
-                <CheckCircle2 className="w-4 h-4 shrink-0" />
-                <span className="text-[11px] font-medium">
-                  All Units Scope: This staff member will receive and handle disposal requests from all units.
+            {formData.role === 'super_admin' ? (
+              <div className="p-3 bg-surface border border-line rounded-lg flex items-center gap-2.5 text-slate">
+                <Globe className="w-4 h-4 text-maroon shrink-0" />
+                <span className="text-xs text-ink font-medium">
+                  Super Admin has access to all units. No unit assignment is needed.
                 </span>
               </div>
             ) : (
-              <div className="mb-2 p-2.5 bg-amber-500/10 border border-amber-500/30 rounded-lg flex items-center gap-2 text-amber-700 dark:text-amber-400">
-                <AlertCircle className="w-4 h-4 shrink-0" />
-                <span className="text-[11px]">
-                  No unit assigned. Please expand a branch below and select exactly one operational unit or CSC.
-                </span>
-              </div>
-            )}
+              <>
+                {formData.role === 'employee' && formData.permission_level === 'disposal_only' && (
+                  <p className="text-[11px] text-slate mb-2 bg-surface/60 p-2 rounded border border-line">
+                    Receives and handles disposal requests from all units. Assign units only to limit the requests this person receives.
+                  </p>
+                )}
 
-            {/* Unit search filter */}
-            <div className="relative mb-2">
-              <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-slate pointer-events-none" />
-              <input
-                id="unit-filter-search"
-                type="text"
-                value={unitSearch}
-                onChange={(e) => setUnitSearch(e.target.value)}
-                placeholder="Filter operational units, CSCs..."
-                className="w-full pl-8 pr-3 py-1.5 text-xs bg-surface border border-line rounded focus:outline-none focus:border-signal text-ink placeholder-slate"
-              />
-              {unitSearch && (
-                <button
-                  type="button"
-                  onClick={() => setUnitSearch('')}
-                  className="absolute right-2 top-1/2 -translate-y-1/2 text-slate hover:text-ink text-xs px-1"
-                >
-                  &times;
-                </button>
-              )}
-            </div>
+                {/* Selected unit feedback banner */}
+                {selectedUnit ? (
+                  <div
+                    className="mb-2 px-3 py-2 bg-[#2F7A5C]/10 border border-[#2F7A5C]/30 rounded-lg flex items-center justify-between gap-2"
+                    title={`${selectedUnit.unit_code} • ${selectedUnit.unit_type?.toUpperCase() || ''}${selectedUnit.location ? ` • ${selectedUnit.location}` : ''}`}
+                  >
+                    <div className="flex items-center gap-2 min-w-0">
+                      <CheckCircle2 className="w-4 h-4 text-[#2F7A5C] shrink-0" />
+                      <span className="text-xs font-semibold text-ink truncate">
+                        {selectedUnit.unit_name}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <span className="text-[10px] font-medium text-[#2F7A5C] bg-[#2F7A5C]/15 px-2 py-0.5 rounded">
+                        Assigned Unit
+                      </span>
+                      {formData.role === 'employee' && formData.permission_level === 'disposal_only' && (
+                        <button
+                          type="button"
+                          onClick={() => setFormData(p => ({ ...p, unit_id: '' }))}
+                          className="text-[10px] text-rose-600 hover:underline cursor-pointer"
+                        >
+                          Clear Unit Assignment
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                ) : formData.role === 'employee' && formData.permission_level === 'disposal_only' ? (
+                  <div className="mb-2 p-2.5 bg-signal/10 border border-signal/30 rounded-lg flex items-center gap-2 text-signal">
+                    <CheckCircle2 className="w-4 h-4 shrink-0" />
+                    <span className="text-[11px] font-medium">
+                      All Units Scope: This staff member will receive and handle disposal requests from all units.
+                    </span>
+                  </div>
+                ) : (
+                  <div className="mb-2 p-2.5 bg-amber-500/10 border border-amber-500/30 rounded-lg flex items-center gap-2 text-amber-700 dark:text-amber-400">
+                    <AlertCircle className="w-4 h-4 shrink-0" />
+                    <span className="text-[11px]">
+                      No unit assigned. Please expand a branch below and select exactly one operational unit or CSC.
+                    </span>
+                  </div>
+                )}
 
-            {/* Tree Picker Container */}
-            <div className="p-2.5 bg-surface rounded-lg border border-line max-h-60 overflow-y-auto space-y-1">
-              {unitTree.length > 0 ? (
-                unitTree.map(root => (
-                  <UnitPickerTreeNode
-                    key={root.id}
-                    node={root}
-                    level={0}
-                    selectedUnitId={formData.unit_id}
-                    onSelectUnit={(id) => setFormData(p => ({ ...p, unit_id: id }))}
-                    expandedBranches={expandedBranches}
-                    toggleBranch={toggleBranch}
-                    searchQuery={unitSearch}
+                {/* Unit search filter */}
+                <div className="relative mb-2">
+                  <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-slate pointer-events-none" />
+                  <input
+                    id="unit-filter-search"
+                    type="text"
+                    value={unitSearch}
+                    onChange={(e) => setUnitSearch(e.target.value)}
+                    placeholder="Filter operational units, CSCs..."
+                    className="w-full pl-8 pr-3 py-1.5 text-xs bg-surface border border-line rounded focus:outline-none focus:border-signal text-ink placeholder-slate"
                   />
-                ))
-              ) : (
-                <div className="py-6 text-center text-slate text-xs italic">
-                  No organizational units available.
+                  {unitSearch && (
+                    <button
+                      type="button"
+                      onClick={() => setUnitSearch('')}
+                      className="absolute right-2 top-1/2 -translate-y-1/2 text-slate hover:text-ink text-xs px-1"
+                    >
+                      &times;
+                    </button>
+                  )}
                 </div>
-              )}
-            </div>
-            <p className="text-[10px] text-slate mt-1 italic">
-              * Click branch nodes (like WPS-II, AREA HORANA) to expand/collapse. Only operational leaf units can be selected.
-            </p>
+
+                {/* Tree Picker Container */}
+                <div className="p-2.5 bg-surface rounded-lg border border-line max-h-60 overflow-y-auto space-y-1">
+                  {unitTree.length > 0 ? (
+                    unitTree.map(root => (
+                      <UnitPickerTreeNode
+                        key={root.id}
+                        node={root}
+                        level={0}
+                        selectedUnitId={formData.unit_id}
+                        onSelectUnit={(id) => setFormData(p => ({ ...p, unit_id: id }))}
+                        expandedBranches={expandedBranches}
+                        toggleBranch={toggleBranch}
+                        searchQuery={unitSearch}
+                      />
+                    ))
+                  ) : (
+                    <div className="py-6 text-center text-slate text-xs italic">
+                      No organizational units available.
+                    </div>
+                  )}
+                </div>
+                <p className="text-[10px] text-slate mt-1 italic">
+                  * Click branch nodes (like WPS-II, AREA HORANA) to expand/collapse. Only operational leaf units can be selected.
+                </p>
+              </>
+            )}
           </div>
         </div>
       </RecordModal>

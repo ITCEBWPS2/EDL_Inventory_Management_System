@@ -59,7 +59,7 @@ test('Verification Teams API & Hierarchy Access Suite', async (t) => {
   assert.equal(adminLogin.status, 200);
   const adminToken = adminLogin.body.data.token;
 
-  // Login as Employee without manage_verification_teams
+  // Login as Employee Read-Only
   const empLogin = await request('/auth/login', 'POST', {
     username: 'employeero',
     password: 'empro123'
@@ -67,7 +67,31 @@ test('Verification Teams API & Hierarchy Access Suite', async (t) => {
   assert.equal(empLogin.status, 200);
   const empToken = empLogin.body.data.token;
 
-  // Create a CE (Com) user profile in the database
+  // Login as Employee Read-Write (Full Inventory Access)
+  const empRwLogin = await request('/auth/login', 'POST', {
+    username: 'employeerw',
+    password: 'emprw123'
+  });
+  assert.equal(empRwLogin.status, 200);
+  const empRwToken = empRwLogin.body.data.token;
+
+  // Login as Unit Head
+  const uhLogin = await request('/auth/login', 'POST', {
+    username: 'unithead',
+    password: 'head123'
+  });
+  assert.equal(uhLogin.status, 200);
+  const uhToken = uhLogin.body.data.token;
+
+  // Login as Local Admin
+  const laLogin = await request('/auth/login', 'POST', {
+    username: 'localadmin',
+    password: 'ladmin123'
+  });
+  assert.equal(laLogin.status, 200);
+  const laToken = laLogin.body.data.token;
+
+  // Create a CE (Com) user profile with role: 'ce_com'
   const bcrypt = require('bcryptjs');
   const ceComPasswordHash = await bcrypt.hash('cecom123', 10);
   await mongoose.connection.db.collection('profiles').insertOne({
@@ -75,11 +99,8 @@ test('Verification Teams API & Hierarchy Access Suite', async (t) => {
     username: 'cecom',
     full_name: 'Eng. K.L. Perera (CE Com WPS-II)',
     email: 'ce.com@edl.lk',
-    role: 'employee',
+    role: 'ce_com',
     permission_level: 'read_write',
-    permissions: {
-      manage_verification_teams: true
-    },
     password_hash: ceComPasswordHash,
     account_status: 'active'
   });
@@ -92,10 +113,23 @@ test('Verification Teams API & Hierarchy Access Suite', async (t) => {
   assert.equal(ceLogin.status, 200);
   const ceToken = ceLogin.body.data.token;
 
-  await t.test('1. Security check: Employee without permission gets 403 on /locations', async () => {
+  await t.test('1. Security check: Employee Read-Only gets 403 on /locations', async () => {
     const res = await request('/verification-teams/locations', 'GET', null, empToken);
     assert.equal(res.status, 403);
     assert.equal(res.body.success, false);
+  });
+
+  await t.test('1b. Security check: Employee Read-Write (Full Inventory) also gets 403 on /locations', async () => {
+    const res = await request('/verification-teams/locations', 'GET', null, empRwToken);
+    assert.equal(res.status, 403);
+    assert.equal(res.body.success, false);
+  });
+
+  await t.test('1c. Security check: Unit Head and Local Admin also get 403 on /locations', async () => {
+    const resUh = await request('/verification-teams/locations', 'GET', null, uhToken);
+    assert.equal(resUh.status, 403);
+    const resLa = await request('/verification-teams/locations', 'GET', null, laToken);
+    assert.equal(resLa.status, 403);
   });
 
   await t.test('2. Super Admin can access locations hierarchy and sees complete tree', async () => {

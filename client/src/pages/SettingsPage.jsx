@@ -4,7 +4,7 @@ import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { AppShell } from '../components/layout/AppShell';
 import { Button } from '../components/common/Button';
-import { User, Lock, KeyRound, Shield, Warehouse, CheckCircle2, ShieldAlert, ShieldCheck } from 'lucide-react';
+import { User, Lock, KeyRound, Shield, Warehouse, CheckCircle2, ShieldAlert, ShieldCheck, Globe } from 'lucide-react';
 
 const PERMISSION_DEFS = [
   {
@@ -206,17 +206,33 @@ export const SettingsPage = () => {
             <label className="block text-xs font-semibold text-ink mb-2">
               Assigned Operational Units:
             </label>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-              {user?.units?.map(u => (
-                <div key={u.id} className="p-2.5 bg-surface border border-line rounded flex items-center gap-2 text-xs">
-                  <Warehouse className="w-3.5 h-3.5 text-signal" />
-                  <div className="truncate">
-                    <div className="font-semibold text-ink truncate">{u.unit_name}</div>
-                    <div className="text-[10px] text-slate font-mono">{u.unit_code} &bull; {u.location}</div>
+            {user?.role === 'super_admin' ? (
+              <div className="p-2.5 bg-surface border border-line rounded flex items-center gap-2 text-xs">
+                <Globe className="w-4 h-4 text-maroon shrink-0" />
+                <span className="font-semibold text-maroon bg-maroon/10 px-2 py-0.5 rounded border border-maroon/20 text-xs">
+                  All Units
+                </span>
+                <span className="text-[11px] text-slate italic">
+                  (Super Admin has access to all units. No unit assignment is needed.)
+                </span>
+              </div>
+            ) : user?.units && user.units.length > 0 ? (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                {user.units.map(u => (
+                  <div key={u.id} className="p-2.5 bg-surface border border-line rounded flex items-center gap-2 text-xs">
+                    <Warehouse className="w-3.5 h-3.5 text-signal" />
+                    <div className="truncate">
+                      <div className="font-semibold text-ink truncate">{u.unit_name}</div>
+                      <div className="text-[10px] text-slate font-mono">{u.unit_code} &bull; {u.location}</div>
+                    </div>
                   </div>
-                </div>
-              ))}
-            </div>
+                ))}
+              </div>
+            ) : (
+              <div className="p-2.5 bg-surface border border-line rounded text-xs text-slate italic">
+                None assigned
+              </div>
+            )}
           </div>
         </div>
 
