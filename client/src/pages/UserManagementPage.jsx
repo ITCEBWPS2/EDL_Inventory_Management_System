@@ -13,6 +13,7 @@ import { Button } from '../components/common/Button';
 import { formatDate, exportToCSV } from '../utils/formatters';
 import { buildUnitTree } from '../utils/unitTree';
 import { validateEmail, normalizeIdentifier } from '../utils/authValidation';
+import { canViewUserManagement } from '../utils/permissions';
 import { 
   UserCheck, UserX, Shield, Warehouse, Plus, Eye, EyeOff, 
   Search, ChevronDown, ChevronRight, Building2, MapPin, 
@@ -147,7 +148,7 @@ export const UserManagementPage = () => {
 
   // Delete User Confirmation State
   const [userToDelete, setUserToDelete] = useState(null);
-  const canDeleteUsers = isSuperAdmin || isLocalAdmin || currentUser?.role === 'super_admin' || currentUser?.role === 'local_admin';
+  const canDeleteUsers = canViewUserManagement(currentUser);
 
   const [formData, setFormData] = useState({
     username: '',

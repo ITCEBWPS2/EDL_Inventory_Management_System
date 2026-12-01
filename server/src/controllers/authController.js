@@ -225,6 +225,27 @@ const authController = {
   },
 
   /**
+   * Get Current User Effective Permissions
+   * GET /api/auth/my-permissions
+   */
+  async getMyPermissions(req, res) {
+    try {
+      const userPermissions = await permissionService.getPermissionsForUser(req.user);
+      return res.json({
+        success: true,
+        data: userPermissions,
+        permissions: userPermissions
+      });
+    } catch (error) {
+      console.error('Get my permissions error:', error);
+      return res.status(500).json({
+        success: false,
+        message: 'Failed to retrieve permissions.'
+      });
+    }
+  },
+
+  /**
    * Get Role Permissions Matrix
    * GET /api/auth/permissions/matrix
    */

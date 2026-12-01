@@ -1,5 +1,5 @@
 const { mongoose } = require('../config/mongo');
-const { isEmployeeLike } = require('../utils/roleHelpers');
+const { isEmployeeLike, canViewUserManagement, canManageRolePermissions } = require('../utils/roleHelpers');
 
 /**
  * Standard Permission Keys across EDL IMS:
@@ -121,6 +121,9 @@ async function updatePermissionsMatrix(employeePermissions = {}, updatedBy = nul
     }
   });
 
+  // Capability 'manage_permissions' must never be assignable to employees through the matrix
+  cleanPermissions.manage_permissions = false;
+
   await col.updateOne(
     { key: 'role_matrix' },
     {
@@ -174,11 +177,12 @@ async function getPermissionsForUser(user) {
     const matrix = await getPermissionsMatrix();
     return {
       ...DEFAULT_EMPLOYEE_PERMISSIONS,
-      ...(matrix?.employee || {})
+      ...(matrix?.employee || {}),
+      manage_permissions: false // Employees must never gain manage_permissions
     };
   }
 
-  return { ...DEFAULT_NOPERM_PERMISSIONS };
+  return { ...DEFAULT_NOPERM_PERMISSIONS, manage_permissions: false };
 }
 
 module.exports = {
@@ -190,6 +194,8 @@ module.exports = {
   DEFAULT_UNIT_HEAD_PERMISSIONS,
   getPermissionsMatrix,
   updatePermissionsMatrix,
-  getPermissionsForUser
+  getPermissionsForUser,
+  canViewUserManagement,
+  canManageRolePermissions
 };
 
