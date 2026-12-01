@@ -4,8 +4,14 @@ import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { AppShell } from '../components/layout/AppShell';
 import { Button } from '../components/common/Button';
+import { canManageRolePermissions } from '../utils/permissions';
 import { User, Lock, KeyRound, Shield, Warehouse, CheckCircle2, ShieldAlert, ShieldCheck, Globe } from 'lucide-react';
 
+/**
+ * Permission definitions shown in the Role Permissions Matrix card.
+ * 'manage_permissions' is excluded: it must never be assignable to employees
+ * through the matrix UI — the server ignores it anyway (forced to false).
+ */
 const PERMISSION_DEFS = [
   {
     key: 'view_inventory',
@@ -36,18 +42,13 @@ const PERMISSION_DEFS = [
     label: 'View inventory reports',
     description: 'Access the Reports section, generate summaries and export CSV balances.',
     default: true
-  },
-  {
-    key: 'manage_permissions',
-    label: 'Manage inventory permissions',
-    description: 'Configure role permissions matrix and manage staff roles.',
-    default: false
   }
 ];
 
 export const SettingsPage = () => {
-  const { user, selectedUnit, can } = useAuth();
+  const { user, selectedUnit } = useAuth();
   const toast = useToast();
+  const isAdmin = canManageRolePermissions(user);
 
   const [oldPassword, setOldPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
@@ -60,17 +61,16 @@ export const SettingsPage = () => {
     add_inventory: true,
     update_inventory: true,
     delete_inventory: false,
-    view_reports: true,
-    manage_permissions: false
+    view_reports: true
   });
   const [loadingMatrix, setLoadingMatrix] = useState(false);
   const [savingMatrix, setSavingMatrix] = useState(false);
 
   useEffect(() => {
-    if (can('manage_permissions')) {
+    if (isAdmin) {
       fetchMatrix();
     }
-  }, []);
+  }, [isAdmin]);
 
   const fetchMatrix = async () => {
     setLoadingMatrix(true);
@@ -236,8 +236,8 @@ export const SettingsPage = () => {
           </div>
         </div>
 
-        {/* Role Permissions Matrix Card (Admin Only) */}
-        {can('manage_permissions') && (
+        {/* Role Permissions Matrix Card (Super Admin & Local Admin Only) */}
+        {isAdmin && (
           <div className="bg-card rounded-xl border border-line p-6 shadow-card space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-line pb-3">
               <div className="flex items-center gap-2">
@@ -284,11 +284,10 @@ export const SettingsPage = () => {
                             type="button"
                             id={`btn-perm-allow-${perm.key}`}
                             onClick={() => handleTogglePermission(perm.key, true)}
-                            className={`px-3 py-1 rounded text-xs font-semibold transition-colors cursor-pointer ${
-                              isAllowed
+                            className={`px-3 py-1 rounded text-xs font-semibold transition-colors cursor-pointer ${isAllowed
                                 ? 'bg-[#2F7A5C] text-white shadow-xs'
                                 : 'bg-surface text-slate hover:text-ink border border-line'
-                            }`}
+                              }`}
                           >
                             Allow
                           </button>
@@ -296,11 +295,10 @@ export const SettingsPage = () => {
                             type="button"
                             id={`btn-perm-restrict-${perm.key}`}
                             onClick={() => handleTogglePermission(perm.key, false)}
-                            className={`px-3 py-1 rounded text-xs font-semibold transition-colors cursor-pointer ${
-                              !isAllowed
+                            className={`px-3 py-1 rounded text-xs font-semibold transition-colors cursor-pointer ${!isAllowed
                                 ? 'bg-[#7B1C3E] text-white shadow-xs'
                                 : 'bg-surface text-slate hover:text-ink border border-line'
-                            }`}
+                              }`}
                           >
                             Restrict
                           </button>

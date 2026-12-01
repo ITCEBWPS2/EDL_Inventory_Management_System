@@ -54,6 +54,47 @@ export const canManageVerificationTeams = (user) => {
 };
 
 /**
+ * Single permission check helper for User Management.
+ * Strictly allowed ONLY for Super Admin and Local Admin.
+ */
+export const canViewUserManagement = (user) => {
+  if (!user || !user.role) return false;
+  return user.role === 'super_admin' || user.role === 'local_admin';
+};
+
+/**
+ * Single permission check helper for Role Permissions Matrix management.
+ * Strictly allowed ONLY for Super Admin and Local Admin.
+ */
+export const canManageRolePermissions = (user) => {
+  if (!user || !user.role) return false;
+  return user.role === 'super_admin' || user.role === 'local_admin';
+};
+
+/**
+ * Computes dynamic sidebar group numbers (1, 2, 3...) for a given user.
+ * Groups hidden by permissions (such as User Management for non-admins) get 0
+ * and following groups shift up so numbering stays contiguous.
+ */
+export const getSidebarNumbers = (user) => {
+  let n = 0;
+  const showInventory = can('view_inventory', user);
+  const showTransactions = can('view_inventory', user);
+  const showVerification = true;
+  const showReports = can('view_reports', user);
+  const showUsers = canViewUserManagement(user);
+  const showSettings = true;
+  return {
+    inventory: showInventory ? ++n : 0,
+    transactions: showTransactions ? ++n : 0,
+    verification: showVerification ? ++n : 0,
+    reports: showReports ? ++n : 0,
+    users: showUsers ? ++n : 0,
+    settings: showSettings ? ++n : 0
+  };
+};
+
+/**
  * Formats a role key into a human-readable label.
  */
 export const formatRoleLabel = (role) => {
@@ -77,6 +118,11 @@ export const can = (permissionKey, user) => {
   // Administrators have full access across all operations
   if (user.role === 'super_admin' || user.role === 'local_admin') {
     return true;
+  }
+
+  // manage_permissions must NEVER be granted to non-admin roles
+  if (permissionKey === 'manage_permissions') {
+    return false;
   }
 
   // Check user's resolved permissions object if explicitly present (for non-verification-team keys)
@@ -144,6 +190,9 @@ export const Can = ({ permission, user, children, fallback = null }) => {
 export default {
   can,
   Can,
+  canViewUserManagement,
+  canManageRolePermissions,
+  getSidebarNumbers,
   canManageCategoryTypes,
   canAddItemTypes,
   canManageCategories,

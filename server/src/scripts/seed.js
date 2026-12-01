@@ -73,7 +73,8 @@ const profiles = [
   { id: '00000000-0000-0000-0000-000000000003', username: 'unithead', full_name: 'Nihal Fernando (Homagama CSC Head)', email: 'headit@edl.lk', role: 'unit_head', permission_level: null, contact_info: '+94 11 2912445', account_status: 'active', plainPassword: 'head123' },
   { id: '00000000-0000-0000-0000-000000000004', username: 'employeerw', full_name: 'Kavinda Silva (Inventory Officer RW)', email: 'emp.rw@edl.lk', role: 'employee', permission_level: 'read_write', contact_info: '+94 77 1234567', account_status: 'active', plainPassword: 'emprw123' },
   { id: '00000000-0000-0000-0000-000000000005', username: 'employeero', full_name: 'Anura Jayawardena (Audit Observer RO)', email: 'emp.ro@edl.lk', role: 'employee', permission_level: 'read_only', contact_info: '+94 71 8901234', account_status: 'active', plainPassword: 'empro123' },
-  { id: '00000000-0000-0000-0000-000000000006', username: 'employeenone', full_name: 'Dinesh Kumara (Restricted Staff)', email: 'emp.none@edl.lk', role: 'employee', permission_level: 'no_permission', contact_info: '+94 70 5556677', account_status: 'active', plainPassword: 'empnone123' }
+  { id: '00000000-0000-0000-0000-000000000006', username: 'employeenone', full_name: 'Dinesh Kumara (Restricted Staff)', email: 'emp.none@edl.lk', role: 'employee', permission_level: 'no_permission', contact_info: '+94 70 5556677', account_status: 'active', plainPassword: 'empnone123' },
+  { id: '00000000-0000-0000-0000-000000000007', username: 'disposalonly', full_name: 'Asanka Baddegama (Disposal Only)', email: 'disposal@edl.lk', role: 'employee', permission_level: 'disposal_only', contact_info: '+94 71 0001111', account_status: 'active', plainPassword: 'disposal123' }
 ];
 
 const user_units = [

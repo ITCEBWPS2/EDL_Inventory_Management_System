@@ -35,11 +35,25 @@ import { AuditLogPage } from './pages/AuditLogPage';
 import { NotFoundPage } from './pages/NotFoundPage';
 import { ErrorBoundary } from './components/common/ErrorBoundary';
 
-// Protected Route Guard
-const ProtectedRoute = ({ children, allowedRoles = [], requireWrite = false, requiredPermission = null, requireVerificationTeams = false }) => {
-  const { user, loading, canRead, canWrite, isSuperAdmin, logout, can, canManageVerificationTeams } = useAuth();
-  const location = useLocation();
+// Helper component to trigger Access Denied toast cleanly in useEffect before redirecting
+const AccessDeniedRedirect = ({ to, message }) => {
   const toast = useToast();
+  const notifiedRef = React.useRef(false);
+
+  React.useEffect(() => {
+    if (!notifiedRef.current && toast && typeof toast.error === 'function') {
+      notifiedRef.current = true;
+      toast.error(message);
+    }
+  }, [toast, message]);
+
+  return <Navigate to={to} replace />;
+};
+
+// Protected Route Guard
+const ProtectedRoute = ({ children, allowedRoles = [], requireWrite = false, requiredPermission = null, requireVerificationTeams = false, requireUserManagement = false }) => {
+  const { user, loading, canRead, canWrite, isSuperAdmin, logout, can, canManageVerificationTeams, canViewUserManagement } = useAuth();
+  const location = useLocation();
 
   if (loading) {
     return (
@@ -60,8 +74,12 @@ const ProtectedRoute = ({ children, allowedRoles = [], requireWrite = false, req
   if (user.permission_level === 'disposal_only') {
     const isDisposalPath = location.pathname.startsWith('/disposal');
     if (!isDisposalPath) {
-      toast.error('Access denied: Your account is restricted to Disposal Requests.');
-      return <Navigate to="/disposal-requests" replace />;
+      return (
+        <AccessDeniedRedirect
+          to="/disposal-requests"
+          message="Access denied: Your account is restricted to Disposal Requests."
+        />
+      );
     }
   }
 
@@ -117,19 +135,48 @@ const ProtectedRoute = ({ children, allowedRoles = [], requireWrite = false, req
     );
   }
 
+  // Check User Management access if required (Super Admin & Local Admin only)
+  if (requireUserManagement && !canViewUserManagement) {
+    const redirectTo = user.permission_level === 'disposal_only' ? '/disposal-requests' : '/';
+    return (
+      <AccessDeniedRedirect
+        to={redirectTo}
+        message="Access denied: You do not have permission to view this page."
+      />
+    );
+  }
+
   // Check granular permission if specified
   if (requiredPermission && !can(requiredPermission)) {
-    return <Navigate to="/" replace />;
+    const redirectTo = user.permission_level === 'disposal_only' ? '/disposal-requests' : '/';
+    return (
+      <AccessDeniedRedirect
+        to={redirectTo}
+        message="Access denied: You do not have permission to view this page."
+      />
+    );
   }
 
   // Check if write permission is required (e.g. creating new verification)
   if (requireWrite && !canWrite) {
-    return <Navigate to="/" replace />;
+    const redirectTo = user.permission_level === 'disposal_only' ? '/disposal-requests' : '/';
+    return (
+      <AccessDeniedRedirect
+        to={redirectTo}
+        message="Access denied: You do not have write permissions."
+      />
+    );
   }
 
   // Check required roles if specified
   if (allowedRoles.length > 0 && !allowedRoles.includes(user.role) && !isSuperAdmin) {
-    return <Navigate to="/" replace />;
+    const redirectTo = user.permission_level === 'disposal_only' ? '/disposal-requests' : '/';
+    return (
+      <AccessDeniedRedirect
+        to={redirectTo}
+        message="Access denied: You do not have permission to view this page."
+      />
+    );
   }
 
   return children;
@@ -257,7 +304,12 @@ export default function App() {
 
               {/* 5. User Management (Admin Only) */}
               <Route path="/users" element={
-                <ProtectedRoute allowedRoles={['super_admin', 'local_admin']} requiredPermission="manage_permissions">
+                <ProtectedRoute requireUserManagement>
+                  <UserManagementPage />
+                </ProtectedRoute>
+              } />
+              <Route path="/users/*" element={
+                <ProtectedRoute requireUserManagement>
                   <UserManagementPage />
                 </ProtectedRoute>
               } />

@@ -3,6 +3,8 @@ import { api } from '../services/api';
 import {
   canManageCategoryTypes,
   canManageVerificationTeams as checkCanManageVerificationTeams,
+  canViewUserManagement as checkCanViewUserManagement,
+  canManageRolePermissions as checkCanManageRolePermissions,
   isEmployeeLike as checkIsEmployeeLike,
   can as checkCan
 } from '../utils/permissions';
@@ -137,8 +139,10 @@ export const AuthProvider = ({ children }) => {
   const canUpdateInventory = can('update_inventory');
   const canDeleteInventory = can('delete_inventory');
   const canViewReports = can('view_reports');
-  const canManagePermissions = can('manage_permissions');
+  const canManagePermissions = checkCanManageRolePermissions(user);
   const canManageVerificationTeams = checkCanManageVerificationTeams(user);
+  const canViewUserManagement = checkCanViewUserManagement(user);
+  const canManageRolePermissions = checkCanManageRolePermissions(user);
 
   const canWrite = canAddInventory || canUpdateInventory;
   const canRead = canViewInventory;
@@ -176,6 +180,8 @@ export const AuthProvider = ({ children }) => {
         canDeleteInventory,
         canViewReports,
         canManagePermissions,
+        canManageRolePermissions,
+        canViewUserManagement,
         canManageVerificationTeams,
         canWrite,
         canRead,

@@ -6,7 +6,7 @@ import { api } from '../../services/api';
 import { CATEGORY_SUBTYPES, registerCustomItemTypes } from '../../constants/categorySubtypes';
 import { registerCustomItemTypeCode } from '../../utils/serialNumberGenerator';
 import { isDisposalRecipientRole } from '../../utils/disposalPermissions';
-import { formatRoleLabel } from '../../utils/permissions';
+import { formatRoleLabel, canViewUserManagement, getSidebarNumbers } from '../../utils/permissions';
 import { LocationSwitcherModal } from './LocationSwitcherModal';
 import { ErrorBoundary } from '../common/ErrorBoundary';
 import { Breadcrumb } from './Breadcrumb';
@@ -298,6 +298,10 @@ export const AppShell = ({ children, breadcrumbs = [] }) => {
   const isCurrent = (path) => location.pathname === path;
   const isSectionActive = (paths) => paths.some(p => location.pathname.startsWith(p));
 
+  // Dynamic sidebar numbering: each numbered group gets the next integer.
+  // Groups hidden by permissions are skipped, so numbers always run 1, 2, 3…
+  const sidebarNumbers = useMemo(() => getSidebarNumbers(user), [user]);
+
   const handleGlobalSearch = (e) => {
     e.preventDefault();
     if (globalSearch.trim()) {
@@ -415,7 +419,7 @@ export const AppShell = ({ children, breadcrumbs = [] }) => {
                 }`}
               >
                 <div className="flex items-center gap-2.5">
-                  <span className="font-mono text-[#f6c026] font-bold">1</span>
+                  <span className="font-mono text-[#f6c026] font-bold">{sidebarNumbers.inventory}</span>
                   <Boxes className="w-4 h-4 shrink-0" />
                   <span>Inventory</span>
                 </div>
@@ -505,7 +509,7 @@ export const AppShell = ({ children, breadcrumbs = [] }) => {
               }`}
             >
               <div className="flex items-center gap-2.5">
-                <span className="font-mono text-[#f6c026] font-bold">2</span>
+                <span className="font-mono text-[#f6c026] font-bold">{sidebarNumbers.transactions}</span>
                 <ArrowLeftRight className="w-4 h-4 shrink-0" />
                 <span>Transactions</span>
               </div>
@@ -566,7 +570,7 @@ export const AppShell = ({ children, breadcrumbs = [] }) => {
               }`}
             >
               <div className="flex items-center gap-2.5">
-                <span className="font-mono text-[#f6c026] font-bold">3</span>
+                <span className="font-mono text-[#f6c026] font-bold">{sidebarNumbers.verification}</span>
                 <ClipboardCheck className="w-4 h-4 shrink-0" />
                 <span>Annual Verification</span>
               </div>
@@ -648,7 +652,7 @@ export const AppShell = ({ children, breadcrumbs = [] }) => {
                 }`}
               >
                 <div className="flex items-center gap-2.5">
-                  <span className="font-mono text-[#f6c026] font-bold">4</span>
+                  <span className="font-mono text-[#f6c026] font-bold">{sidebarNumbers.reports}</span>
                   <BarChart3 className="w-4 h-4 shrink-0" />
                   <span>Reports</span>
                 </div>
@@ -695,8 +699,8 @@ export const AppShell = ({ children, breadcrumbs = [] }) => {
             </div>
           )}
 
-          {/* 5. User Management (Admin Only) */}
-          {can('manage_permissions') && (
+          {/* 5. User Management (Super Admin & Local Admin Only) */}
+          {canViewUserManagement(user) && (
             <div>
               <button
                 onClick={() => toggleSection('users')}
@@ -707,7 +711,7 @@ export const AppShell = ({ children, breadcrumbs = [] }) => {
                 }`}
               >
                 <div className="flex items-center gap-2.5">
-                  <span className="font-mono text-[#f6c026] font-bold">5</span>
+                  <span className="font-mono text-[#f6c026] font-bold">{sidebarNumbers.users}</span>
                   <Users className="w-4 h-4 shrink-0" />
                   <span>User Management</span>
                 </div>
@@ -729,7 +733,7 @@ export const AppShell = ({ children, breadcrumbs = [] }) => {
             </div>
           )}
 
-          {/* 6. Settings */}
+          {/* Settings */}
           <div>
             <button
               onClick={() => toggleSection('settings')}
@@ -740,7 +744,7 @@ export const AppShell = ({ children, breadcrumbs = [] }) => {
               }`}
             >
               <div className="flex items-center gap-2.5">
-                <span className="font-mono text-[#f6c026] font-bold">6</span>
+                <span className="font-mono text-[#f6c026] font-bold">{sidebarNumbers.settings}</span>
                 <Settings className="w-4 h-4 shrink-0" />
                 <span>Settings</span>
               </div>
