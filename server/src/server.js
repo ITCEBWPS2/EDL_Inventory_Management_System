@@ -174,6 +174,9 @@ app.use((err, req, res, next) => {
 
 // Only listen if run directly (not imported by tests)
 if (require.main === module) {
+  const dns = require('node:dns');
+  dns.setServers(['1.1.1.1', '8.8.8.8']);
+
   const { connect } = require('./config/mongo');
   connect().then(() => {
     app.listen(env.PORT, () => {
